@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
 import '../core/constants/app_constants.dart';
 import '../core/services/referral_service.dart';
 import '../core/theme/app_colors.dart';
@@ -106,6 +105,8 @@ class _SplashScreenState extends State<SplashScreen>
 
     // Read the Play Store install referrer in the background (once per install).
     unawaited(ReferralService.captureInstallReferrer());
+    /////for testing
+    //ObjectFactory().prefs.setReferralCode('TEST123');
 
     _navTimer = Timer(const Duration(milliseconds: 2400), () {
       if (!mounted) return;
