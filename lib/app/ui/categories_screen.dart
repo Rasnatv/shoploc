@@ -1,4 +1,3 @@
-
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,7 +61,8 @@ class _CategoriesViewState extends State<_CategoriesView> {
   /// Scale factor for phone widths only (320-480). Responsive.w() keeps
   /// growing on tablets, which would make circles/paddings huge, so sizes
   /// use this capped factor and tablets get explicit values instead.
-  double get _scale => (Responsive.screenWidth.clamp(320.0, 480.0)).toDouble() / 390.0;
+  double get _scale =>
+      (Responsive.screenWidth.clamp(320.0, 480.0)).toDouble() / 390.0;
 
   double _w(double designValue) => designValue * _scale;
 
@@ -111,8 +111,11 @@ class _CategoriesViewState extends State<_CategoriesView> {
 
   // ---- Navigation hook ----
   /// Open the product list for a subcategory (POST /subcategory/products).
-  /// The API only works per subcategory, so a parent-only tap shows a hint.
+  /// The API only works per subcategory. If a parent has exactly one
+  /// subcategory it opens that one directly; otherwise a hint is shown.
   void _openCategory(CategoryApiModel category, [CategoryApiModel? sub]) {
+    sub ??= category.children.length == 1 ? category.children.first : null;
+
     if (sub == null) {
       AppSnackbar.warning('Select a subcategory to see its products');
       return;
@@ -130,6 +133,17 @@ class _CategoriesViewState extends State<_CategoriesView> {
       if (child.image.isNotEmpty) return child.image;
     }
     return '';
+  }
+
+  /// "1 Subcategory" / "3 Subcategories"
+  String _subCountLabel(int count) =>
+      '$count ${count == 1 ? 'Subcategory' : 'Subcategories'}';
+
+  /// Neutral hint line built from the data, so it suits every category
+  /// (Fashion, Toys, Electronics, Groceries...).
+  String _subHint(CategoryApiModel cat) {
+    if (cat.children.isEmpty) return 'Explore collection';
+    return cat.children.take(3).map((c) => c.name).join(' • ');
   }
 
   /// Neutral placeholder (no orange/pink tint).
@@ -483,8 +497,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: EdgeInsets.symmetric(
-              horizontal: _w(10), vertical: _w(5)),
+          padding: EdgeInsets.symmetric(horizontal: _w(10), vertical: _w(5)),
           decoration: BoxDecoration(
             color: selected
                 ? AppColors.brandOrange.withValues(alpha: 0.12)
@@ -646,15 +659,14 @@ class _CategoriesViewState extends State<_CategoriesView> {
                       ),
                     ),
                     SizedBox(width: _w(8)),
-                    GestureDetector(
-                      onTap: () => _openCategory(selected),
-                      child: Text(
-                        'View All (${subs.length}) →',
-                        style: TextStyle(
-                          fontSize: Responsive.sp(11),
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.brandOrange,
-                        ),
+                    // Plain count (not tappable): the API has no
+                    // "all products of a parent category" endpoint.
+                    Text(
+                      '${subs.length} ${subs.length == 1 ? 'item' : 'items'}',
+                      style: TextStyle(
+                        fontSize: Responsive.sp(11),
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
                       ),
                     ),
                   ],
@@ -706,115 +718,97 @@ class _CategoriesViewState extends State<_CategoriesView> {
     );
   }
 
+  /// Visual banner only (not tappable). The circular subcategories below
+  /// are the tappable items.
   Widget _buildHero(CategoryApiModel cat) {
-    return GestureDetector(
-      onTap: () => _openCategory(cat),
-      child: Container(
-        height: _heroHeight,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: AppColors.shadowMedium,
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // blurred backdrop fills the banner...
-            ImageFiltered(
-              imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: _img(_imageOf(cat)),
-            ),
-            Container(color: Colors.black.withValues(alpha: 0.25)),
-            // ...and the full, uncropped image sits on top
-            _img(_imageOf(cat),
-                fit: BoxFit.contain, alignment: Alignment.center),
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.black.withValues(alpha: 0.8),
-                    Colors.black.withValues(alpha: 0.2),
-                  ],
-                  begin: Alignment.bottomLeft,
-                  end: Alignment.topRight,
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.all(_w(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: _w(8), vertical: _w(3)),
-                    decoration: BoxDecoration(
-                      color: AppColors.brandOrange,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${cat.children.length} Subcategories',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: Responsive.sp(9.5),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTextStyle.sectionHeading.copyWith(
-                                color: Colors.white,
-                                fontSize: Responsive.sp(18),
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            SizedBox(height: _w(2)),
-                            Text(
-                              'Explore all styles →',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: Responsive.sp(11),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: EdgeInsets.all(_w(6)),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(Icons.arrow_forward_rounded,
-                            size: Responsive.sp(14),
-                            color: AppColors.brandBlue),
-                      ),
-                    ],
-                  ),
+    return Container(
+      height: _heroHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowMedium,
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // blurred backdrop fills the banner...
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: _img(_imageOf(cat)),
+          ),
+          Container(color: Colors.black.withValues(alpha: 0.25)),
+          // ...and the full, uncropped image sits on top
+          _img(_imageOf(cat), fit: BoxFit.contain, alignment: Alignment.center),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.black.withValues(alpha: 0.8),
+                  Colors.black.withValues(alpha: 0.2),
                 ],
+                begin: Alignment.bottomLeft,
+                end: Alignment.topRight,
               ),
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(_w(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: _w(8), vertical: _w(3)),
+                  decoration: BoxDecoration(
+                    color: AppColors.brandOrange,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    _subCountLabel(cat.children.length),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: Responsive.sp(9.5),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cat.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.sectionHeading.copyWith(
+                        color: Colors.white,
+                        fontSize: Responsive.sp(18),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: _w(2)),
+                    Text(
+                      _subHint(cat),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: Responsive.sp(11),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -944,12 +938,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
                           children: [
                             Expanded(
                               child: Text(
-                                cat.children.isNotEmpty
-                                    ? cat.children
-                                    .take(3)
-                                    .map((c) => c.name)
-                                    .join(' • ')
-                                    : 'Shoploc Boutique',
+                                _subHint(cat),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
