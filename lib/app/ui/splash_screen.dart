@@ -7,7 +7,6 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../core/utils/object_factory.dart';
 
-
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -19,7 +18,6 @@ class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _entranceController;
   late AnimationController _pulseController;
-
   late Animation<double> _logoScale;
   late Animation<double> _logoFade;
   late Animation<Offset> _logoSlide;
