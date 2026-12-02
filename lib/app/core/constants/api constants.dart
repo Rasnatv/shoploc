@@ -96,6 +96,10 @@ class ApiConstants {
   static const String priceSummary = '/product/price-summary';
 
   static const String notifications = '/notifications';
+  //payment section
+  static const String orderPlace = '/order/place';
+  static const String paymentStatus = '/order/payment-status';
+  static const String payLink = '/order/pay-link';
 
 
 

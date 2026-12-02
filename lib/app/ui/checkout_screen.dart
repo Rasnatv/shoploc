@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shoploc/app/ui/payment/paymentflowlistner.dart';
+import 'package:shoploc/app/ui/payment/paymentmethodlistner.dart';
 import '../bloc/addressbloc/address_bloc.dart';
 import '../bloc/addressbloc/address_event.dart';
 import '../bloc/addressbloc/address_state.dart';
@@ -21,6 +23,10 @@ import '../widgets/empty_state_view.dart';
 import '../widgets/network_image_with_fallback.dart';
 import '../widgets/responsive.dart';
 import '../router/app_router.dart';
+import '../bloc/payment/payment_bloc.dart'; // PAYMENT
+import '../bloc/payment/payment_event.dart'; // PAYMENT
+import '../data/models/paymentmodel.dart'; // PAYMENT
+
 
 class CheckoutScreen extends StatelessWidget {
   const CheckoutScreen({super.key});
@@ -60,10 +66,15 @@ class _CheckoutView extends StatefulWidget {
 }
 
 class _CheckoutViewState extends State<_CheckoutView> {
-  static const _cod = 'Cash on Delivery';
-  static const _online = 'Online Payment';
+  /// Places the order and runs the payment (see PaymentFlowListener).
+  final PaymentBloc _paymentBloc = PaymentBloc(); // PAYMENT
+  String _payment = PaymentMethod.online; // PAYMENT
 
-  String _payment = _cod;
+  @override
+  void dispose() { // PAYMENT
+    _paymentBloc.close();
+    super.dispose();
+  }
 
   bool get _loggedIn => ObjectFactory().prefs.isLoggedIn() ?? false;
 
@@ -161,8 +172,11 @@ class _CheckoutViewState extends State<_CheckoutView> {
       AppSnackbar.warning('Please select or add a delivery address.');
       return;
     }
-    // TODO: call your "place order" API here and send address.id and _payment.
-    AppSnackbar.warning('Place order is not connected yet.');
+    // PAYMENT: place the order (online -> payment page opens automatically)
+    _paymentBloc.add(PlaceOrderEvent(PlaceOrderRequest.cart(
+      addressId: address.id,
+      paymentMethod: _payment,
+    )));
   }
 
   String _money(double v) => Formatters.formatPrice(v, showDecimals: true);
@@ -372,35 +386,37 @@ class _CheckoutViewState extends State<_CheckoutView> {
     // Refresh screen metrics (re-runs on rotation / window resize).
     Responsive.init(context);
 
-    return Scaffold(
-      backgroundColor: AppColors.scaffoldBackground,
-      appBar: AppBar(
-          backgroundColor: AppColors.surface,
-          surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: 1,
-          elevation: 0,
-          systemOverlayStyle: SystemUiOverlayStyle.dark,
-          titleSpacing: 16,
-          title: Text('Checkout', style: AppTextStyle.appBarTitle)),
-      body: BlocConsumer<CheckoutBloc, CheckoutState>(
-        listenWhen: (prev, cur) =>
-        cur is CheckoutLoadedState &&
-            cur.message != null &&
-            (prev is! CheckoutLoadedState ||
-                prev.message?.seq != cur.message!.seq),
-        listener: (context, state) =>
-            AppSnackbar.error((state as CheckoutLoadedState).message!.text),
-        builder: (context, state) {
-          if (state is CheckoutLoadedState) {
-            return state.isEmpty ? _centered(_emptyCart()) : _content(state);
-          }
-          if (state is CheckoutErrorState) {
-            return _centered(_errorView(state.errorMessage));
-          }
-          return const Center(child: CircularProgressIndicator());
-        },
-      ),
-    );
+    return PaymentFlowListener( // PAYMENT
+        bloc: _paymentBloc,
+        child: Scaffold(
+          backgroundColor: AppColors.scaffoldBackground,
+          appBar: AppBar(
+              backgroundColor: AppColors.surface,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 1,
+              elevation: 0,
+              systemOverlayStyle: SystemUiOverlayStyle.dark,
+              titleSpacing: 16,
+              title: Text('Checkout', style: AppTextStyle.appBarTitle)),
+          body: BlocConsumer<CheckoutBloc, CheckoutState>(
+            listenWhen: (prev, cur) =>
+            cur is CheckoutLoadedState &&
+                cur.message != null &&
+                (prev is! CheckoutLoadedState ||
+                    prev.message?.seq != cur.message!.seq),
+            listener: (context, state) =>
+                AppSnackbar.error((state as CheckoutLoadedState).message!.text),
+            builder: (context, state) {
+              if (state is CheckoutLoadedState) {
+                return state.isEmpty ? _centered(_emptyCart()) : _content(state);
+              }
+              if (state is CheckoutErrorState) {
+                return _centered(_errorView(state.errorMessage));
+              }
+              return const Center(child: CircularProgressIndicator());
+            },
+          ),
+        ));
   }
 
   Widget _emptyCart() => EmptyStateView(
@@ -454,6 +470,13 @@ class _CheckoutViewState extends State<_CheckoutView> {
                         '2. Items in Order (${state.preview.items.length})'),
                     SizedBox(height: _w(8)),
                     _itemsPreview(state.preview),
+                    SizedBox(height: gap),
+                    _sectionTitle('3. Payment Method'), // PAYMENT
+                    SizedBox(height: _w(8)),
+                    PaymentMethodSelector( // PAYMENT
+                      value: _payment,
+                      onChanged: (v) => setState(() => _payment = v),
+                    ),
                     SizedBox(height: gap),
                     _sectionTitle('4. Price Details'),
                     SizedBox(height: _w(8)),
