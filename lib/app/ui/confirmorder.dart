@@ -1,8 +1,11 @@
 
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shoploc/app/ui/payment/paymentflowlistner.dart';
+import 'package:shoploc/app/ui/payment/paymentmethodlistner.dart';
 import '../bloc/addressbloc/address_bloc.dart';
 import '../bloc/addressbloc/address_event.dart';
 import '../bloc/addressbloc/address_state.dart';
@@ -18,6 +21,9 @@ import '../widgets/appsnackbar.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/network_image_with_fallback.dart';
 import '../widgets/responsive.dart';
+import '../bloc/payment/payment_bloc.dart'; // PAYMENT
+import '../bloc/payment/payment_event.dart'; // PAYMENT
+import '../data/models/paymentmodel.dart'; // PAYMENT
 
 /// Data passed from the product page to the Confirm Order screen:
 /// context.push(AppRouter.buyNow, extra: BuyNowArgs(...));
@@ -74,6 +80,10 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
   /// Owned by this screen (no change to main.dart needed).
   final PriceSummaryBloc _priceBloc = PriceSummaryBloc();
 
+  /// Places the order and runs the payment (see PaymentFlowListener).
+  final PaymentBloc _paymentBloc = PaymentBloc(); // PAYMENT
+  String _payment = PaymentMethod.online; // PAYMENT
+
   BuyNowArgs get _a => widget.args;
 
   @override
@@ -92,6 +102,7 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
   @override
   void dispose() {
     _priceBloc.close();
+    _paymentBloc.close(); // PAYMENT
     super.dispose();
   }
 
@@ -166,9 +177,15 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
       AppSnackbar.warning('Price details are still loading.');
       return;
     }
-    // TODO: call your "place order" API with:
-    //   address.id, _a.productId, _a.colorId, _a.size, _qty
-    AppSnackbar.warning('Place order is not connected yet.');
+    // PAYMENT: place the order (online -> payment page opens automatically)
+    _paymentBloc.add(PlaceOrderEvent(PlaceOrderRequest.buyNow(
+      addressId: address.id,
+      paymentMethod: _payment,
+      productId: _a.productId,
+      colorId: _a.colorId,
+      size: _a.size,
+      quantity: _qty,
+    )));
   }
 
   // ---------------- build ----------------
@@ -187,35 +204,44 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
         titleSpacing: 16,
         title: Text('Confirm Order', style: AppTextStyle.appBarTitle),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: _centered(
-              SingleChildScrollView(
-                padding: EdgeInsets.all(_pagePadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _sectionTitle('1. Delivery Address'),
-                    SizedBox(height: _w(8)),
-                    _addressSection(),
-                    SizedBox(height: _w(24)),
-                    _sectionTitle('2. Product Details'),
-                    SizedBox(height: _w(8)),
-                    _productCard(),
-                    SizedBox(height: _w(24)),
-                    _sectionTitle('3. Price Details'),
-                    SizedBox(height: _w(8)),
-                    _priceDetails(),
-                    SizedBox(height: _w(32)),
-                  ],
+      body: PaymentFlowListener( // PAYMENT
+          bloc: _paymentBloc,
+          child: Column(
+            children: [
+              Expanded(
+                child: _centered(
+                  SingleChildScrollView(
+                    padding: EdgeInsets.all(_pagePadding),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _sectionTitle('1. Delivery Address'),
+                        SizedBox(height: _w(8)),
+                        _addressSection(),
+                        SizedBox(height: _w(24)),
+                        _sectionTitle('2. Product Details'),
+                        SizedBox(height: _w(8)),
+                        _productCard(),
+                        SizedBox(height: _w(24)),
+                        _sectionTitle('3. Price Details'),
+                        SizedBox(height: _w(8)),
+                        _priceDetails(),
+                        SizedBox(height: _w(24)),
+                        _sectionTitle('4. Payment Method'), // PAYMENT
+                        SizedBox(height: _w(8)),
+                        PaymentMethodSelector( // PAYMENT
+                          value: _payment,
+                          onChanged: (v) => setState(() => _payment = v),
+                        ),
+                        SizedBox(height: _w(32)),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          _bottomBar(),
-        ],
-      ),
+              _bottomBar(),
+            ],
+          )),
     );
   }
 

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shoploc/app/core/utils/object_factory.dart';
 import 'package:shoploc/app/widgets/appsnackbar.dart';
 import 'package:shoploc/app/widgets/responsive.dart';
+import '../bloc/authbloc/auth_bloc.dart';
 import '../bloc/cartbloc/cart_bloc.dart';
 import '../bloc/cartbloc/cart_event.dart';
 import '../bloc/whishlistbloc/wishlist_bloc.dart';
@@ -34,6 +35,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loggingOut = false;
 
   bool get _isLoggedIn => _prefs.isLoggedIn() == true;
+
+  @override
+  void initState() {
+    super.initState();
+    // a 401 anywhere clears the session -> show the guest card again
+    ObjectFactory().apiClient.sessionExpired.addListener(_onSessionChanged);
+  }
+
+  @override
+  void dispose() {
+    ObjectFactory().apiClient.sessionExpired.removeListener(_onSessionChanged);
+    super.dispose();
+  }
+
+  void _onSessionChanged() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _openAuth() async {
     await context.push<bool>('/auth', extra: {
@@ -128,6 +146,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Login can finish on ANY screen (Cart / Wishlist guest view, product
+    // page ...). This tab stays alive inside the IndexedStack and reads the
+    // login flag from prefs, so without this it kept the old "Sign in" card.
+    return BlocListener<AuthBloc, AuthState>(
+      listenWhen: (prev, cur) => cur is AuthenticatedState,
+      listener: (context, state) {
+        if (mounted) setState(() {});
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     Responsive.init(context);
 
     final isLoggedIn = _isLoggedIn;

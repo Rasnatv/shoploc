@@ -291,11 +291,18 @@ class _ViewState extends State<_View> {
         ),
       );
     } else {
+      final topInset =
+          MediaQuery.of(context).padding.top; // status bar / camera height
+
       body = SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            gallery,
+            // Image starts below the status bar / camera area (safe area)
+            Padding(
+              padding: EdgeInsets.only(top: topInset),
+              child: gallery,
+            ),
             // Product details content box (overlaps the gallery slightly)
             Container(
               transform: Matrix4.translationValues(0, -_s(16), 0),
@@ -329,9 +336,10 @@ class _ViewState extends State<_View> {
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       leadingWidth: _s(60),
       leading: Padding(
-        padding: EdgeInsets.only(left: _s(12)),
+        padding: EdgeInsets.only(left: _s(19)),
         child: CircleAvatar(
           backgroundColor: AppColors.surface.withValues(alpha: 0.9),
           radius: _s(18),
@@ -345,7 +353,7 @@ class _ViewState extends State<_View> {
       ),
       actions: [
         Padding(
-          padding: EdgeInsets.only(right: _s(12)),
+          padding: EdgeInsets.only(right: _s(30)),
           child: CircleAvatar(
             backgroundColor: AppColors.surface.withValues(alpha: 0.9),
             radius: _s(18),
@@ -415,7 +423,7 @@ class _ViewState extends State<_View> {
               itemBuilder: (context, index) {
                 return NetworkImageWithFallback(
                   imageUrl: images[index].image,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                 );
               },
             ),
@@ -485,7 +493,8 @@ class _ViewState extends State<_View> {
     backgroundColor: AppColors.surface.withValues(alpha: 0.9),
     child: IconButton(
       padding: EdgeInsets.zero,
-      icon: Icon(icon, size: 22, color: AppColors.textPrimary),
+      icon: Icon(icon, size: 22,
+          color: AppColors.textPrimary),
       onPressed: onTap,
     ),
   );
@@ -651,32 +660,7 @@ class _ViewState extends State<_View> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Quantity', style: _ts(AppTextStyle.labelLarge)),
-                SizedBox(height: _s(6)),
-                Row(
-                  children: [
-                    IconButton(
-                      onPressed: _quantity > 1
-                          ? () => setState(() => _quantity--)
-                          : null,
-                      icon: Icon(Icons.remove_circle_outline, size: _s(22)),
-                      color: AppColors.textPrimary,
-                    ),
-                    Text('$_quantity', style: _ts(AppTextStyle.labelLarge)),
-                    IconButton(
-                      onPressed: available && _quantity < stock
-                          ? () => setState(() => _quantity++)
-                          : null,
-                      icon: Icon(Icons.add_circle_outline, size: _s(22)),
-                      color: AppColors.primary,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+
             SizedBox(width: _s(8)),
             // Flexible: pill shrinks instead of overflowing on narrow screens
             Flexible(

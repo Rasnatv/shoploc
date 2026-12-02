@@ -268,4 +268,13 @@ class ApiClient {
 
   /// GET /notifications
   Future<Response> getNotifications() => dio.get(ApiConstants.notifications);
+
+  Future<Response> placeOrder(Map<String, dynamic> body) =>
+      dio.post(ApiConstants.orderPlace, data: body);
+
+  Future<Response> getPaymentStatus(int orderId) =>
+      dio.post(ApiConstants.paymentStatus, data: {'order_id': orderId});
+
+  Future<Response> getPayLink(int orderId) =>
+      dio.post(ApiConstants.payLink, data: {'order_id': orderId});
 }

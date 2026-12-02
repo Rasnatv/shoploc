@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
 import '../core/constants/app_constants.dart';
 import '../core/services/referral_service.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../core/utils/object_factory.dart';
-
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -20,7 +18,6 @@ class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _entranceController;
   late AnimationController _pulseController;
-
   late Animation<double> _logoScale;
   late Animation<double> _logoFade;
   late Animation<Offset> _logoSlide;
@@ -106,6 +103,8 @@ class _SplashScreenState extends State<SplashScreen>
 
     // Read the Play Store install referrer in the background (once per install).
     unawaited(ReferralService.captureInstallReferrer());
+    /////for testing
+    //ObjectFactory().prefs.setReferralCode('TEST123');
 
     _navTimer = Timer(const Duration(milliseconds: 2400), () {
       if (!mounted) return;
