@@ -11,19 +11,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_style.dart';
 import '../../data/models/paymentmodel.dart';
 import '../../data/models/statemodel.dart';
+import 'payment_result_screen.dart';
 
-/// Opens the gateway page. It closes ITSELF (and returns to the app) when:
-///  1. the server says the payment is paid / failed  (polled every 3 s), or
-///  2. the gateway redirects back to our own website (shoploc.in) - that
-///     redirect is intercepted and never loaded in the WebView, or
-///  3. a page-load error happens after the user left our site / opened a
-///     UPI app (no "lost connection" page is shown), or
-///  4. the user taps close / back.
-/// The caller always verifies the payment status after this screen closes.
-///
-/// UPI apps (upi://, gpay://, phonepe:// ...) are opened with
-/// AndroidIntent (android_intent_plus), same as the PayContributionScreen
-/// example.
 class PaymentWebViewScreen extends StatefulWidget {
   final String paymentUrl;
   final int orderId;
@@ -39,11 +28,8 @@ class PaymentWebViewScreen extends StatefulWidget {
 
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     with WidgetsBindingObserver {
-  /// Hosts of YOUR website. When the gateway sends the user back to one of
-  /// these (after the first page), the payment is finished -> go back to app.
   static const List<String> _returnHosts = <String>['shoploc.in'];
 
-  /// Optional: parts of the result URL.
   static const List<String> _resultUrlHints = <String>[
     'payment/success',
     'payment/failed',
@@ -69,6 +55,10 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
   bool _upiOpened = false;
   bool _confirming = false;
 
+  String? _lastError;
+  String? _lastPayStatus;
+  String? _lastOrderStatus;
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +78,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
         onWebResourceError: (err) {
           if (_closed) return;
           final isMain = err.isForMainFrame ?? true;
+          if (isMain) _lastError = err.description;
           if (isMain && (_upiOpened || _leftOurSite)) {
             _finishPayment();
           }
@@ -98,7 +89,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     _poll = Timer.periodic(_pollGap, (_) => _checkNow());
   }
 
-  /// Back from Google Pay / PhonePe etc. -> check the payment right away.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !_closed) {
@@ -132,8 +122,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     return _isOurSite(u) && _leftOurSite;
   }
 
-  /// UPI / wallet deep links: upi://, tez://, phonepe://, paytmmp://,
-  /// gpay://, intent:// ... (anything that is not a normal web scheme)
   bool _isExternalLink(Uri uri) => !const [
     'http',
     'https',
@@ -143,8 +131,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     'file',
   ].contains(uri.scheme);
 
-  /// Synchronous on purpose: an async callback that waits for the launch
-  /// can freeze the WebView on Android.
   NavigationDecision _onNavigation(NavigationRequest r) {
     if (_closed) return NavigationDecision.prevent;
 
@@ -217,7 +203,22 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     }
   }
 
-  /// Asks the server. Paid or failed -> close and go back to the app.
+  bool _handleStatus(PaymentStatusResponse? s) {
+    if (s == null) return false;
+    _lastPayStatus = s.paymentStatus?.toString();
+    _lastOrderStatus = s.orderStatus?.toString();
+
+    if (s.isPaid) {
+      _showResult(PaymentResultType.success);
+      return true;
+    }
+    if (s.isFailed) {
+      _showResult(PaymentResultType.failed, reason: _failReason());
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _checkNow() async {
     if (_closed || _checking || !mounted) return;
     _checking = true;
@@ -226,15 +227,13 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
       final s = res.payload<PaymentStatusResponse>();
       debugPrint('SHOPLOC_PAY poll: payment_status="${s?.paymentStatus}" '
           'order_status="${s?.orderStatus}" error="${res.errorText()}"');
-      if (s != null && (s.isPaid || s.isFailed)) _close();
+      _handleStatus(s);
     } catch (_) {
-      // ignore, next tick tries again
     } finally {
       _checking = false;
     }
   }
 
-  /// Payment finished (redirect / load error / return from UPI app).
   Future<void> _finishPayment() async {
     if (_closed || _finishing || !mounted) return;
     _finishing = true;
@@ -244,33 +243,59 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     });
 
     for (int i = 0; i < 5 && !_closed && mounted; i++) {
-      if (await _checkOnce()) return; // _close() already called
+      if (await _checkOnce()) return; // result screen already shown
       await Future.delayed(const Duration(seconds: 2));
     }
 
-    // Still pending: go back anyway, the caller re-verifies the status.
-    _close();
+    _showResult(
+      PaymentResultType.pending,
+      reason:
+      'We have not received a confirmation from the payment gateway yet. '
+          'If money was deducted, it will be updated shortly.',
+    );
     _finishing = false;
   }
 
   Future<bool> _checkOnce() async {
     try {
       final res = await _provider.paymentStatusProvider(widget.orderId);
-      final s = res.payload<PaymentStatusResponse>();
-      if (s != null && (s.isPaid || s.isFailed)) {
-        _close();
-        return true;
-      }
-    } catch (_) {}
-    return false;
+      return _handleStatus(res.payload<PaymentStatusResponse>());
+    } catch (_) {
+      return false;
+    }
   }
 
-  /// [byUser] = true when the customer pressed close/back.
-  void _close({bool byUser = false}) {
+  String _failReason() {
+    if (_lastError != null && _lastError!.isNotEmpty) return _lastError!;
+    if (_lastPayStatus != null) {
+      return 'Your bank or payment app reported: $_lastPayStatus';
+    }
+    return 'The payment was declined or not completed.';
+  }
+
+
+  Future<void> _showResult(PaymentResultType type, {String? reason}) async {
     if (_closed || !mounted) return;
     _closed = true;
     _poll?.cancel();
-    Navigator.of(context).pop(byUser);
+
+    final nav = Navigator.of(context);
+
+    await nav.push<void>(
+      MaterialPageRoute(
+        builder: (resultContext) => PaymentResultScreen(
+          type: type,
+          orderId: widget.orderId,
+          reason: reason,
+          paymentStatus: _lastPayStatus,
+          orderStatus: _lastOrderStatus,
+          onGoHome: () => Navigator.of(resultContext).pop(),
+        ),
+      ),
+    );
+
+    nav.popUntil((route) => route.isFirst);
+
   }
 
   Future<void> _confirmExit() async {
@@ -293,8 +318,23 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
         ],
       ),
     );
-    if (leave == true) _close(byUser: true);
+    if (leave != true || _closed || !mounted) return;
+
+    // Last check: maybe the user already paid
+    try {
+      final res = await _provider.paymentStatusProvider(widget.orderId);
+      if (_handleStatus(res.payload<PaymentStatusResponse>())) return;
+    } catch (_) {}
+
+    _showResult(
+      PaymentResultType.cancelled,
+      reason: 'You closed the payment page before the payment was completed.',
+    );
   }
+
+  // ---------------------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------------------
 
   Widget _confirmingView() {
     return Positioned.fill(
