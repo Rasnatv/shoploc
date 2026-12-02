@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-
 import '../../apiprovider/paymentprovider.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_style.dart';
