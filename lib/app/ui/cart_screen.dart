@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-
 import '../bloc/cartbloc/cart_bloc.dart';
 import '../bloc/cartbloc/cart_event.dart';
 import '../bloc/cartbloc/cart_state.dart';
@@ -284,7 +283,7 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                         InkWell(
                           onTap: busy
-                              ? null
+                              ? () {} // absorb the tap while updating
                               : () => context.read<CartBloc>().add(
                               RemoveCartItemEvent(
                                   cartItemId: item.cartItemId)),
@@ -346,18 +345,26 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Widget _qtyStepper(BuildContext context, CartItemModel item, bool busy) {
-    Widget btn(IconData icon, VoidCallback? onTap) => InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Padding(
-        padding: const EdgeInsets.all(5),
-        child: Icon(icon,
-            size: 18,
-            color: onTap == null
-                ? AppColors.textTertiary
-                : AppColors.textPrimary),
-      ),
-    );
+    // A button with no onTap is shown faded so it clearly looks disabled
+    // (minus at quantity 1, or both buttons while the item is updating).
+    // A disabled button still needs an onTap (empty) so it "wins" the tap
+    // and the card's own onTap (open product details) does not fire.
+    Widget btn(IconData icon, VoidCallback? onTap) {
+      final enabled = onTap != null;
+      return Opacity(
+        opacity: enabled ? 1 : 0.35,
+        child: InkWell(
+          onTap: onTap ?? () {},
+          borderRadius: BorderRadius.circular(6),
+          splashColor: enabled ? null : Colors.transparent,
+          highlightColor: enabled ? null : Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.all(5),
+            child: Icon(icon, size: 18, color: AppColors.textPrimary),
+          ),
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
