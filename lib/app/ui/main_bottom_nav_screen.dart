@@ -80,10 +80,6 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
 
   bool get _loggedIn => ObjectFactory().prefs.isLoggedIn() ?? false;
 
-  // ------------------------------------------------------------------
-  // listeners
-  // ------------------------------------------------------------------
-
   void _onSessionExpired() {
     if (!mounted) return;
     context.read<CartBloc>().add(const ResetCartEvent());
