@@ -256,6 +256,10 @@ class ApiClient {
   Future<Response> getOrders({int page = 1, int perPage = 10}) =>
       dio.get(ApiConstants.orders,
           queryParameters: {'page': page, 'per_page': perPage});
+  Future<Response> cancelOrder(
+      {required int orderId, required String reason}) =>
+      dio.post(ApiConstants.orderCancel,
+          data: {'order_id': orderId, 'reason': reason});
   // ---------------- PRICE SUMMARY ----------------
 
   /// POST /product/price-summary   body: { "product_id": 21, "quantity": 2 }

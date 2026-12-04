@@ -5,12 +5,6 @@ import '../core/constants/app_constants.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../widgets/shoploc_logo.dart';
-import 'cancellation_policy_screen.dart';
-import 'enquiry_screen.dart';
-import 'faq_screen.dart';
-import 'privacy_policy_screen.dart';
-import 'refund_policy_screen.dart';
-
 export 'cancellation_policy_screen.dart';
 export 'enquiry_screen.dart';
 export 'faq_screen.dart';
