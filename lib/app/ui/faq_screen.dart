@@ -70,7 +70,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Orders',
       question: 'How do I track my order?',
       answer:
-      'Once your order is dispatched, you\'ll receive an email with a tracking number. You can also check the status anytime under My Account → My Orders.',
+      'You can track your order anytime by going to My Account → My Orders and viewing your order status.',
     ),
     FaqItem(
       category: 'Orders',
@@ -96,13 +96,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Shipping',
       question: 'How much does shipping cost?',
       answer:
-      'Shipping charges are calculated at checkout based on your delivery location and order size. The exact shipping fee will be shown before you confirm your payment.',
-    ),
-    FaqItem(
-      category: 'Shipping',
-      question: 'Do you ship across India?',
-      answer:
-      'Yes, we ship to all serviceable pin codes across India. Enter your pin code at checkout to confirm delivery availability to your area.',
+      'Shipping charges are set per product. Each products shipping charge is added to your cart and shown at checkout before you confirm your payment. The shipping charge is applied once per product, regardless of the quantity you buy.',
     ),
     FaqItem(
       category: 'Shipping',
@@ -116,7 +110,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Payment',
       question: 'What payment methods do you accept?',
       answer:
-      'We accept UPI (GPay, PhonePe, Paytm, BHIM), Credit Cards, Debit Cards, Net Banking, and Wallets. All payments are processed securely through Razorpay.',
+      ' We accept online payments only — UPI, Credit Cards, Debit Cards, Net Banking, and Wallets. All payments are processed securely through Omniware.',
     ),
     FaqItem(
       category: 'Payment',
@@ -150,18 +144,7 @@ class _FaqScreenState extends State<FaqScreen> {
       answer:
       'You can browse freely without an account, but you\'ll need to register to place an order. An account lets you track orders, manage your wishlist, and save delivery addresses.',
     ),
-    FaqItem(
-      category: 'Account',
-      question: 'How do I reset my password?',
-      answer:
-      'Click "Forgot password" on the login page and enter your registered email. You\'ll receive a reset link within a few minutes. Check your spam folder if you don\'t see it.',
-    ),
-    FaqItem(
-      category: 'Account',
-      question: 'How do I update my address or phone number?',
-      answer:
-      'Go to My Account → My Profile to update your personal details, saved addresses, and contact information at any time.',
-    ),
+
   ];
 
   @override

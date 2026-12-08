@@ -181,6 +181,24 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
     ));
   }
 
+  // ---------- cart helpers ----------
+  bool _isAdding(CartState cs) => cs is CartLoadedState && cs.isAdding;
+
+  /// True when the currently selected colour + size of [p] is already a
+  /// line in the cart.
+  bool _inCart(CartState cs, ProductDetailsModel p) {
+    if (cs is! CartLoadedState) return false;
+    final v = _variant(p);
+    if (v == null) return false;
+    return cs.items.any((i) =>
+    i.productId == p.id &&
+        i.colorId == v.colorId &&
+        i.size.trim().toLowerCase() == v.size.trim().toLowerCase());
+  }
+
+  /// Opens the Cart tab.
+  void _goToCart() => context.go(AppRouter.homeTabFresh(AppRouter.tabCart));
+
   void _handleAddToCart(ProductDetailsModel p) {
     final v = _validate(p);
     if (v == null) return;
@@ -900,19 +918,30 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
             BoxConstraints(maxWidth: _isWide ? 520 : double.infinity),
             child: Row(
               children: [
-                // Add to Cart
+                // Add to Cart  ->  becomes "Go to Cart" once this exact
+                // variant (colour + size) is already in the cart.
                 Expanded(
                   child: BlocBuilder<CartBloc, CartState>(
                     buildWhen: (a, b) =>
-                    (a is CartLoadedState && a.isAdding) !=
-                        (b is CartLoadedState && b.isAdding),
-                    builder: (context, cs) => CustomButton(
-                      text: 'Add to Cart',
-                      type: ButtonType.outlined,
-                      icon: Icons.shopping_bag_outlined,
-                      isLoading: cs is CartLoadedState && cs.isAdding,
-                      onPressed: () => _handleAddToCart(product),
-                    ),
+                    _isAdding(a) != _isAdding(b) ||
+                        _inCart(a, product) != _inCart(b, product),
+                    builder: (context, cs) {
+                      if (_inCart(cs, product)) {
+                        return CustomButton(
+                          text: 'Go to Cart',
+                          type: ButtonType.outlined,
+                          icon: Icons.shopping_cart_checkout_rounded,
+                          onPressed: _goToCart,
+                        );
+                      }
+                      return CustomButton(
+                        text: 'Add to Cart',
+                        type: ButtonType.outlined,
+                        icon: Icons.shopping_bag_outlined,
+                        isLoading: _isAdding(cs),
+                        onPressed: () => _handleAddToCart(product),
+                      );
+                    },
                   ),
                 ),
                 SizedBox(width: _s(12)),

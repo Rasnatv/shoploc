@@ -281,4 +281,41 @@ class ApiClient {
 
   Future<Response> getPayLink(int orderId) =>
       dio.post(ApiConstants.payLink, data: {'order_id': orderId});
+
+  // ---------------- ALL PRODUCTS (filter + sort) ----------------
+
+  /// GET /products?page=&per_page=
+  Future<Response> getAllProducts({int page = 1, int perPage = 10}) =>
+      dio.get(ApiConstants.allProducts,
+          queryParameters: {'page': page, 'per_page': perPage});
+
+  /// POST /products/sort?page=&per_page=   body: { "sort": "price-low" }
+  Future<Response> getSortedProducts({
+    required String sort,
+    int page = 1,
+    int perPage = 10,
+  }) =>
+      dio.post(
+        ApiConstants.productsSort,
+        queryParameters: {'page': page, 'per_page': perPage},
+        data: {'sort': sort},
+      );
+
+  /// POST /products/filter?page=&per_page=   body: { "max_price": 500 }
+  Future<Response> getFilteredProducts({
+    required double maxPrice,
+    double? minPrice,
+    String? sort,
+    int page = 1,
+    int perPage = 10,
+  }) =>
+      dio.post(
+        ApiConstants.productsFilter,
+        queryParameters: {'page': page, 'per_page': perPage},
+        data: {
+          if (minPrice != null && minPrice > 0) 'min_price': minPrice.round(),
+          'max_price': maxPrice.round(),
+          if (sort != null) 'sort': sort,
+        },
+      );
 }

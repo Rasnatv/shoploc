@@ -1,12 +1,14 @@
 //
+//
 // import 'package:flutter/material.dart';
 // import 'package:flutter_bloc/flutter_bloc.dart';
 // import 'package:go_router/go_router.dart';
-//
 // import '../bloc/addressbloc/address_bloc.dart';
 // import '../core/utils/productlisttype.dart';
 // import '../data/models/addressmodel.dart';
+// import '../bloc/myorders/myorders_bloc.dart';
 // import '../data/models/homemodel.dart';
+// import '../data/models/ordersmodel.dart';
 // import '../ui/add_edit_address_screen.dart';
 // import '../ui/address_list_screen.dart';
 // import '../ui/bestsellerscreen.dart';
@@ -20,6 +22,7 @@
 // import '../ui/main_bottom_nav_screen.dart';
 // import '../ui/newarrivalscreen.dart';
 // import '../ui/notifications_screen.dart';
+// import '../ui/oderdetailscreen.dart';
 // import '../ui/onboarding_screen.dart';
 // import '../ui/myorders_screen.dart';
 // import '../ui/otp_screen.dart';
@@ -35,20 +38,9 @@
 // import '../ui/trendingscreen.dart';
 // import '../ui/wishlist_screen.dart';
 //
-// /// Central go_router configuration.
-// ///
-// /// Every screen of the app is registered here. Pages should navigate with
-// /// these constants/helpers instead of `Navigator.push(MaterialPageRoute(...))`:
-// ///
-// /// ```dart
-// /// context.push(AppRouter.productPath(12));
-// /// context.push(AppRouter.checkout);
-// /// context.go(AppRouter.homeTab(AppRouter.tabCart));
-// /// ```
 // class AppRouter {
 //   AppRouter._();
 //
-//   // ===================== route paths =====================
 //
 //   // --- start-up / auth ---
 //   static const String splash = '/';
@@ -87,6 +79,10 @@
 //
 //   static const String wishlist = '/wishlist';
 //   static const String orders = '/orders';
+//
+//   /// context.push(AppRouter.orderDetails,
+//   ///     extra: {'order': orderModel, 'bloc': context.read<OrderBloc>()});
+//   static const String orderDetails = '/order-details';
 //   static const String newArrivals = '/new-arrivals';
 //   static const String trending = '/trending';
 //   static const String bestSellers = '/best-sellers';
@@ -117,7 +113,7 @@
 //   static const String terms = '/terms';
 //   static const String about = '/about';
 //   static const String notifications = '/notifications';
-//   static const String orderDetails = '/order-details';
+//
 //   // ===================== helpers =====================
 //
 //   static final GlobalKey<NavigatorState> navigatorKey =
@@ -340,6 +336,20 @@
 //         },
 //       ),
 //
+//       GoRoute(
+//         path: orderDetails,
+//         builder: (context, state) {
+//           final extra = _extra(state);
+//           final order = extra['order'];
+//           if (order is! OrderModel) return const OrdersScreen();
+//           final screen = OrderDetailsScreen(order: order);
+//           final bloc = extra['bloc'];
+//           return bloc is OrderBloc
+//               ? BlocProvider<OrderBloc>.value(value: bloc, child: screen)
+//               : screen;
+//         },
+//       ),
+//
 //       // ---------------- info / support ----------------
 //       GoRoute(path: faq, builder: (context, state) => const FaqScreen()),
 //       GoRoute(
@@ -370,7 +380,6 @@
 //         path: notifications,
 //         builder: (context, state) => const NotificationsScreen(),
 //       ),
-//
 //     ],
 //   );
 // }
@@ -406,10 +415,10 @@
 //   }
 // }
 
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-
 import '../bloc/addressbloc/address_bloc.dart';
 import '../core/utils/productlisttype.dart';
 import '../data/models/addressmodel.dart';
@@ -418,6 +427,7 @@ import '../data/models/homemodel.dart';
 import '../data/models/ordersmodel.dart';
 import '../ui/add_edit_address_screen.dart';
 import '../ui/address_list_screen.dart';
+import '../ui/allproductscreen.dart';
 import '../ui/bestsellerscreen.dart';
 import '../ui/cancellation_policy_screen.dart';
 import '../ui/categories_screen.dart';
@@ -445,20 +455,9 @@ import '../ui/termsandcondition.dart';
 import '../ui/trendingscreen.dart';
 import '../ui/wishlist_screen.dart';
 
-/// Central go_router configuration.
-///
-/// Every screen of the app is registered here. Pages should navigate with
-/// these constants/helpers instead of `Navigator.push(MaterialPageRoute(...))`:
-///
-/// ```dart
-/// context.push(AppRouter.productPath(12));
-/// context.push(AppRouter.checkout);
-/// context.go(AppRouter.homeTab(AppRouter.tabCart));
-/// ```
 class AppRouter {
   AppRouter._();
 
-  // ===================== route paths =====================
 
   // --- start-up / auth ---
   static const String splash = '/';
@@ -502,6 +501,9 @@ class AppRouter {
   ///     extra: {'order': orderModel, 'bloc': context.read<OrderBloc>()});
   static const String orderDetails = '/order-details';
   static const String newArrivals = '/new-arrivals';
+
+  /// All products with Sort + Price filter:  context.push(AppRouter.allProducts);
+  static const String allProducts = '/products';
   static const String trending = '/trending';
   static const String bestSellers = '/best-sellers';
   static const String recentViews = '/recent-views';
@@ -692,6 +694,10 @@ class AppRouter {
         path: orders,
         builder: (context, state) =>
             OrdersScreen(onGoShopping: () => context.go(homeTabFresh(tabHome))),
+      ),
+      GoRoute(
+        path: allProducts,
+        builder: (context, state) => const AllProductsScreen(),
       ),
       GoRoute(
         path: newArrivals,

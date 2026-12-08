@@ -101,6 +101,10 @@ class ApiConstants {
   static const String paymentStatus = '/order/payment-status';
   static const String payLink = '/order/pay-link';
   static const String orderCancel = '/order/cancel';
+  // All products
+  static const String allProducts = '/products';
+  static const String productsFilter = '/products/filter';
+  static const String productsSort = '/products/sort';
 
 
 
