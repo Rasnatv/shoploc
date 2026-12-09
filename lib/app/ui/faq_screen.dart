@@ -64,7 +64,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Orders',
       question: 'Can I cancel or modify my order?',
       answer:
-      'All orders are final once placed and cannot be cancelled or modified by customers. If you believe there is an urgent issue with your order, please call our customer care immediately at +91 88487 48469 or email razicdeli@gmail.com. Our team will review the situation and assist where possible, but we cannot guarantee changes once an order is confirmed.',
+      'You can contact us to cancel your order before it is shipped. Please call us at +91 8848 748 469 or email razicdeli@gmail.com with your Order ID as soon as possible. Once an order has been shipped, it can no longer be cancelled or modified.',
     ),
     FaqItem(
       category: 'Orders',
@@ -90,7 +90,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Shipping',
       question: 'How long does delivery take?',
       answer:
-      'Standard delivery takes 5–7 business days. Remote areas may take an additional 2–3 days. Exact estimated delivery dates are shown at checkout based on your pin code.',
+      'Standard delivery takes 5–7 business days. Remote areas may take an additional 2–3 days. ',
     ),
     FaqItem(
       category: 'Shipping',

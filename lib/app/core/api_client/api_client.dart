@@ -318,4 +318,9 @@ class ApiClient {
           if (sort != null) 'sort': sort,
         },
       );
+
+  // ---------------- BADGE COUNTS ----------------
+
+  /// GET /cart/count
+  Future<Response> getCartCount() => dio.get(ApiConstants.cartCount);
 }

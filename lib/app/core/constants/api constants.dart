@@ -105,6 +105,7 @@ class ApiConstants {
   static const String allProducts = '/products';
   static const String productsFilter = '/products/filter';
   static const String productsSort = '/products/sort';
+  static const String cartCount = '/cart/count';
 
 
 

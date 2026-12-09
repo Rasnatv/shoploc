@@ -30,8 +30,7 @@ class ShoplocLogo extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // Primary: Official Shoploc Logo Asset
-        Image.asset(
-          'assets/images/shoploc_logo.png',
+        Image.asset('assets/images/shoploc_logo.png',
           height: effectiveHeight,
           width: width,
           fit: BoxFit.contain,

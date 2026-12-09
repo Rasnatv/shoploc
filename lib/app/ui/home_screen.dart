@@ -366,7 +366,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------------- BANNERS ----------------
   Widget _buildBannerCarousel(List<BannerApiModel> banners) {
     _bannerCount = banners.length;
     final active = _activeBanner.clamp(0, banners.length - 1);
@@ -382,20 +381,24 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (context, index) {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.shadowMedium,
-                        blurRadius: 10,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: _image(banners[index].image),
+                child: GestureDetector(
+                  // banner tap -> All Products screen
+                  onTap: () => context.push(AppRouter.allProducts),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.shadowMedium,
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _image(banners[index].image),
+                    ),
                   ),
                 ),
               );
@@ -424,7 +427,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
-
   // ---------------- CATEGORIES ----------------
   Widget _buildCategoriesSection(HomeLoadedState state) {
     final circle = _categoryCircle;
@@ -576,6 +578,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             itemBuilder: (_, i) => HomeProductCard(
               product: items[i],
+              showTag:false,
               onTap: () => _openProduct(items[i]),
             ),
           ),

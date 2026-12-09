@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -55,6 +56,7 @@ class BestSellersScreen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
             child: ProductListBody(
+              showTag: false, // no "Best Seller" badge on this screen
               onProductTap: (product) {
                 context.push(AppRouter.productPath(product.id));
               },

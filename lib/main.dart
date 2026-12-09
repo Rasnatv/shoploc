@@ -10,6 +10,8 @@ import 'package:shoploc/app/notification_services.dart';
 import 'package:shoploc/app/router/app_router.dart';
 import 'app/bloc/addressbloc/address_bloc.dart';
 import 'app/bloc/checkout/checkout_bloc.dart';
+import 'app/bloc/counter/counter_bloc.dart';
+import 'app/bloc/counter/counter_event.dart';
 import 'app/bloc/homebloc/home_bloc.dart';
 import 'app/bloc/myorders/myorders_bloc.dart';
 import 'app/bloc/notification/notification_bloc.dart';
@@ -89,6 +91,9 @@ class MyApp extends StatelessWidget {
         BlocProvider<OrderBloc>(create: (_) => OrderBloc()),
         BlocProvider<NotificationBloc>(
           create: (_) => NotificationBloc()..add(const LoadNotificationsEvent()),
+        ),
+        BlocProvider<CountBloc>(
+          create: (_) => CountBloc()..add(const LoadCartCountEvent()),
         ),
       ],
       child: MaterialApp.router(

@@ -5,6 +5,9 @@ import '../bloc/authbloc/auth_bloc.dart';
 import '../bloc/cartbloc/cart_bloc.dart';
 import '../bloc/cartbloc/cart_event.dart';
 import '../bloc/cartbloc/cart_state.dart';
+import '../bloc/counter/counter_bloc.dart';
+import '../bloc/counter/counter_event.dart';
+import '../bloc/counter/counter_state.dart';
 import '../bloc/homebloc/home_bloc.dart';
 import '../bloc/homebloc/home_event.dart';
 import '../bloc/homebloc/home_state.dart';
@@ -84,6 +87,7 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
     if (!mounted) return;
     context.read<CartBloc>().add(const ResetCartEvent());
     context.read<WishlistBloc>().add(const ResetWishlistEvent());
+    context.read<CountBloc>().add(const ResetCountsEvent());
     setState(() {}); // Profile / Cart / Wishlist re-read the login flag
   }
 
@@ -91,6 +95,8 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
     if (!mounted) return;
     if (ConnectivityService.instance.isOnline.value) {
       _syncTab(_currentIndex);
+      // internet is back -> refresh the cart badge too
+      context.read<CountBloc>().add(const LoadCartCountEvent());
     }
   }
 
@@ -185,16 +191,35 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
       ProfileScreen(key: ValueKey<bool>(_loggedIn)),
     ];
 
-    return BlocListener<AuthBloc, AuthState>(
-      // login from ANY place (Profile tab, cart / wishlist guest view,
-      // product page, onboarding): reload cart + wishlist and rebuild all
-      // tabs so none of them keeps the old guest view
-      listenWhen: (prev, cur) => cur is AuthenticatedState,
-      listener: (context, state) {
-        context.read<CartBloc>().add(const LoadCartEvent());
-        context.read<WishlistBloc>().add(const LoadWishlistEvent());
-        setState(() {});
-      },
+    return MultiBlocListener(
+      listeners: [
+        // login from ANY place (Profile tab, cart / wishlist guest view,
+        // product page, onboarding): reload cart + wishlist + cart badge
+        // and rebuild all tabs so none of them keeps the old guest view
+        BlocListener<AuthBloc, AuthState>(
+          listenWhen: (prev, cur) => cur is AuthenticatedState,
+          listener: (context, state) {
+            context.read<CartBloc>().add(const LoadCartEvent());
+            context.read<WishlistBloc>().add(const LoadWishlistEvent());
+            context.read<CountBloc>().add(const LoadCartCountEvent());
+            setState(() {});
+          },
+        ),
+
+        // cart changed (add / remove / quantity) -> refresh the cart badge
+        BlocListener<CartBloc, CartState>(
+          listenWhen: (prev, cur) {
+            if (cur is CartLoadedState) {
+              return prev is! CartLoadedState ||
+                  prev.totalItems != cur.totalItems ||
+                  prev.pieces != cur.pieces;
+            }
+            return cur is CartInitialState; // reset / logout
+          },
+          listener: (context, state) =>
+              context.read<CountBloc>().add(const LoadCartCountEvent()),
+        ),
+      ],
       child: Scaffold(
         body: IndexedStack(index: _currentIndex, children: screens),
         bottomNavigationBar: Container(
@@ -212,19 +237,22 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _item(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
-                  _item(1, Icons.dashboard_outlined, Icons.dashboard_rounded,
-                      'Categories'),
-                  _item(2, Icons.favorite_border_rounded, Icons.favorite_rounded,
-                      'Wishlist'),
-                  _item(3, Icons.shopping_bag_outlined,
-                      Icons.shopping_bag_rounded, 'Cart'),
-                  _item(4, Icons.person_outline_rounded, Icons.person_rounded,
-                      'Profile'),
-                ],
+              child: BlocBuilder<CountBloc, CountState>(
+                builder: (context, counts) => Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _item(0, Icons.home_outlined, Icons.home_rounded, 'Home'),
+                    _item(1, Icons.dashboard_outlined, Icons.dashboard_rounded,
+                        'Categories'),
+                    _item(2, Icons.favorite_border_rounded,
+                        Icons.favorite_rounded, 'Wishlist'),
+                    _item(3, Icons.shopping_bag_outlined,
+                        Icons.shopping_bag_rounded, 'Cart',
+                        count: counts.cartCount),
+                    _item(4, Icons.person_outline_rounded, Icons.person_rounded,
+                        'Profile'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -233,7 +261,8 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
     );
   }
 
-  Widget _item(int index, IconData icon, IconData activeIcon, String label) {
+  Widget _item(int index, IconData icon, IconData activeIcon, String label,
+      {int count = 0}) {
     final selected = _currentIndex == index;
     final color = selected ? AppColors.primary : AppColors.textTertiary;
     return GestureDetector(
@@ -244,7 +273,18 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(selected ? activeIcon : icon, size: 24, color: color),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(selected ? activeIcon : icon, size: 24, color: color),
+                if (count > 0)
+                  Positioned(
+                    right: -9,
+                    top: -5,
+                    child: _badge(count),
+                  ),
+              ],
+            ),
             const SizedBox(height: 3),
             Text(
               label,
@@ -259,5 +299,27 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
       ),
     );
   }
-}
 
+  /// Small red count bubble on top of the Cart icon.
+  Widget _badge(int count) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.redAccent,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white, width: 1.2),
+      ),
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9.5,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+        ),
+      ),
+    );
+  }
+}
