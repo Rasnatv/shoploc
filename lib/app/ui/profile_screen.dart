@@ -7,6 +7,10 @@ import 'package:shoploc/app/core/utils/object_factory.dart';
 import 'package:shoploc/app/widgets/appsnackbar.dart';
 import 'package:shoploc/app/widgets/responsive.dart';
 import '../bloc/authbloc/auth_bloc.dart';
+import '../bloc/profile/profile_bloc.dart';
+import '../bloc/profile/profile_event.dart';
+import '../bloc/profile/profile_state.dart';
+import '../data/models/profilemodel.dart';
 import '../bloc/cartbloc/cart_bloc.dart';
 import '../bloc/cartbloc/cart_event.dart';
 import '../bloc/whishlistbloc/wishlist_bloc.dart';
@@ -33,6 +37,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final _prefs = ObjectFactory().prefs;
   bool _loggingOut = false;
+  final ProfileBloc _profileBloc = ProfileBloc();
 
   bool get _isLoggedIn => _prefs.isLoggedIn() == true;
 
@@ -46,6 +51,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void dispose() {
     ObjectFactory().apiClient.sessionExpired.removeListener(_onSessionChanged);
+    _profileBloc.close();
     super.dispose();
   }
 
@@ -78,6 +84,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!mounted) return;
     AppSnackbar.success('Logged out successfully');
+  }
+
+  void _editName(String current) {
+    final controller = TextEditingController(text: current);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Edit name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          decoration: const InputDecoration(hintText: 'Your name'),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              Navigator.pop(ctx);
+              if (name == current) return; // nothing changed
+              _profileBloc.add(
+                  UpdateProfileEvent(request: UpdateProfileRequest(name: name)));
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _confirmSignOut() {
@@ -149,12 +193,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Login can finish on ANY screen (Cart / Wishlist guest view, product
     // page ...). This tab stays alive inside the IndexedStack and reads the
     // login flag from prefs, so without this it kept the old "Sign in" card.
-    return BlocListener<AuthBloc, AuthState>(
-      listenWhen: (prev, cur) => cur is AuthenticatedState,
+    return BlocListener<ProfileBloc, ProfileState>(
+      bloc: _profileBloc,
       listener: (context, state) {
-        if (mounted) setState(() {});
+        if (state is ProfileUpdatedState) {
+          AppSnackbar.success(state.message);
+          if (mounted) setState(() {}); // re-reads the new name from prefs
+        } else if (state is ProfileErrorState) {
+          AppSnackbar.error(state.errorMessage);
+        }
       },
-      child: _buildContent(context),
+      child: BlocListener<AuthBloc, AuthState>(
+        listenWhen: (prev, cur) => cur is AuthenticatedState,
+        listener: (context, state) {
+          if (mounted) setState(() {});
+        },
+        child: _buildContent(context),
+      ),
     );
   }
 
@@ -373,6 +428,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ),
               ),
+              if (isLoggedIn)
+                BlocBuilder<ProfileBloc, ProfileState>(
+                  bloc: _profileBloc,
+                  builder: (context, state) {
+                    if (state is ProfileUpdatingState) {
+                      return const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      );
+                    }
+                    return IconButton(
+                      tooltip: 'Edit name',
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      color: AppColors.primary,
+                      onPressed: () => _editName(name),
+                    );
+                  },
+                ),
             ],
           ),
           if (!isLoggedIn) ...[

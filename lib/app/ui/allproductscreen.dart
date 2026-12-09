@@ -10,8 +10,6 @@ import '../router/app_router.dart';
 import '../widgets/allproductbody.dart';
 import '../widgets/responsive.dart';
 
-/// All products with Sort + Price filter.
-/// Open with:  context.push(AppRouter.allProducts);
 class AllProductsScreen extends StatelessWidget {
   const AllProductsScreen({super.key});
 

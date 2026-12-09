@@ -8,7 +8,6 @@ import '../bloc/addressbloc/address_event.dart';
 import '../bloc/addressbloc/address_state.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
-import '../core/utils/object_factory.dart';
 import '../core/utils/validator.dart';
 import '../data/models/addressmodel.dart';
 import '../widgets/appsnackbar.dart';
@@ -45,14 +44,10 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
     super.initState();
     final a = widget.address;
 
-    // New address: pre-fill the name from the logged-in user.
-    final parts =
-    (ObjectFactory().prefs.getUserName() ?? '').trim().split(RegExp(r'\s+'));
-    final userFirst = parts.isNotEmpty ? parts.first : '';
-    final userLast = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-
-    _first = TextEditingController(text: a?.firstName ?? userFirst);
-    _last = TextEditingController(text: a?.lastName ?? userLast);
+    // New address: name fields start empty (not pre-filled from the profile).
+    // Edit address: shows the values saved on that address.
+    _first = TextEditingController(text: a?.firstName ?? '');
+    _last = TextEditingController(text: a?.lastName ?? '');
     _phone = TextEditingController(text: a?.phone ?? '');
     _address = TextEditingController(text: a?.address ?? '');
     _city = TextEditingController(text: a?.city ?? '');

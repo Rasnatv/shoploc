@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 class Responsive {
   Responsive._();
 
-  // Safe defaults (design size) so nothing crashes if init() has not run yet.
-  // init() overwrites them with the real device size.
   static double screenWidth = 390;
   static double screenHeight = 844;
   static double blockWidth = 3.9; // 1% of width

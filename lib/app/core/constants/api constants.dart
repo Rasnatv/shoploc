@@ -106,6 +106,9 @@ class ApiConstants {
   static const String productsFilter = '/products/filter';
   static const String productsSort = '/products/sort';
   static const String cartCount = '/cart/count';
+  // Profile
+// POST /profile/update   body: {"name": "..."}
+  static const String profileUpdate = '/profile/update';
 
 
 

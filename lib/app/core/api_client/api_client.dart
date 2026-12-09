@@ -323,4 +323,8 @@ class ApiClient {
 
   /// GET /cart/count
   Future<Response> getCartCount() => dio.get(ApiConstants.cartCount);
+
+  /// POST /profile/update
+  Future<Response> updateProfile(Map<String, dynamic> body) =>
+      dio.put(ApiConstants.profileUpdate, data: body);
 }

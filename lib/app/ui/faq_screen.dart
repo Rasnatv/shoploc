@@ -127,8 +127,7 @@ class _FaqScreenState extends State<FaqScreen> {
     FaqItem(
       category: 'Payment',
       question: 'My payment failed but money was deducted. What should I do?',
-      answer:
-      'If your payment was deducted but your order was not confirmed, the amount will be automatically reversed to your original payment method within 5–7 business days by Razorpay. If it isn\'t reversed after 7 days, contact us at razicdeli@gmail.com with your transaction reference number and we\'ll follow up with Razorpay.',
+      answer:'If your payment was deducted but your order was not confirmed, the amount is usually reversed to your original payment method within 5–7 business days. If it isn\'t reversed after 7 days, contact us at razicdeli@gmail.com with your transaction reference number and we\'ll follow up.',
     ),
     FaqItem(
       category: 'Payment',
