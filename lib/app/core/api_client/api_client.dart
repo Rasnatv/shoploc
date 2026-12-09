@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shoploc/app/core/utils/object_factory.dart';
-
 import '../../data/models/addressmodel.dart';
 import '../../data/models/enquirymodel.dart';
 import '../../data/models/loginrequestmodel.dart';
