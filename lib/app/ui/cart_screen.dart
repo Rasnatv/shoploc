@@ -32,15 +32,60 @@ class CartScreen extends StatefulWidget {
 class _CartScreenState extends State<CartScreen> {
   bool get _loggedIn => ObjectFactory().prefs.isLoggedIn() ?? false;
 
+  /// Cart lines already sent for auto-correction (quantity > stock), so the
+  /// same update is never sent twice.
+  final Set<int> _clamping = {};
+
   @override
   void initState() {
     super.initState();
     final bloc = context.read<CartBloc>();
     if (bloc.state is CartInitialState) bloc.add(const LoadCartEvent());
+    // the cart may already be loaded when this screen opens
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _clampToStock(bloc.state));
+  }
+
+  // ---------------- stock ----------------
+
+  /// Stock is known only when the API sent a real number.
+  bool _hasStockInfo(CartItemModel i) =>
+      i.stock != CartItemModel.unlimitedStock;
+
+  /// If the cart holds more than the available stock (e.g. 3 in cart, only
+  /// 1 in stock) set that line to the stock automatically.
+  void _clampToStock(CartState state) {
+    if (!mounted || state is! CartLoadedState) return;
+
+    final bloc = context.read<CartBloc>();
+    final fixed = <String>[];
+
+    // forget lines that are fine now
+    _clamping.removeWhere((id) => !state.items
+        .any((i) => i.cartItemId == id && i.exceedsStock));
+
+    for (final item in state.items) {
+      if (item.exceedsStock &&
+          !_clamping.contains(item.cartItemId) &&
+          !state.busyIds.contains(item.cartItemId)) {
+        _clamping.add(item.cartItemId);
+        bloc.add(UpdateCartQuantityEvent(
+            cartItemId: item.cartItemId, quantity: item.stock));
+        fixed.add(item.name);
+      }
+    }
+
+    if (fixed.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) {
+      AppSnackbar.warning(fixed.length == 1
+          ? 'Only ${state.items.firstWhere((i) => i.name == fixed.first).stock} '
+          'available. Quantity updated for ${fixed.first}.'
+          : 'Some items have limited stock. Quantities were updated.');
+    }
   }
 
   Future<void> _onRefresh() async {
     final bloc = context.read<CartBloc>();
+    _clamping.clear();
     bloc.add(const RefreshCartEvent());
     // a failed refresh emits nothing, so never wait forever
     await bloc.stream.first.timeout(const Duration(seconds: 15),
@@ -63,7 +108,14 @@ class _CartScreenState extends State<CartScreen> {
     context.push(AppRouter.productPath(item.productId));
   }
 
-  void _checkout() {
+  void _checkout(CartLoadedState state) {
+    // out of stock items must be removed first
+    if (state.items.any((i) => i.isOutOfStock)) {
+      AppSnackbar.error(
+          'Some items are out of stock. Please remove them to continue.');
+      return;
+    }
+
     // keep your own callback working if a parent passes one
     if (widget.onCheckout != null) {
       widget.onCheckout!();
@@ -102,117 +154,151 @@ class _CartScreenState extends State<CartScreen> {
           },
         ),
       ),
-      body: BlocConsumer<CartBloc, CartState>(
-        // remove / update messages only (add messages are shown on the product page)
-        listenWhen: (prev, cur) =>
-        cur is CartLoadedState &&
-            cur.message != null &&
-            cur.message!.action != CartAction.add &&
-            (prev is! CartLoadedState ||
-                prev.message?.seq != cur.message!.seq),
-        listener: (context, state) {
-          if (ModalRoute.of(context)?.isCurrent != true) return;
-          final m = (state as CartLoadedState).message!;
-          m.isError ? AppSnackbar.error(m.text) : AppSnackbar.success(m.text);
-        },
-        builder: (context, state) {
-          // ---- guest ----
-          if (!_loggedIn) {
-            return EmptyStateView(
-              icon: Icons.shopping_bag_outlined,
-              title: 'Login to see your Cart',
-              message: 'Sign in to add styles to your cart and check out.',
-              buttonText: 'Login',
-              onButtonPressed: _login,
-            );
-          }
+      body: BlocListener<CartBloc, CartState>(
+        listenWhen: (prev, cur) => cur is CartLoadedState,
+        listener: (context, state) => _clampToStock(state),
+        child: BlocConsumer<CartBloc, CartState>(
+          // remove / update messages only (add messages are shown on the product page)
+          listenWhen: (prev, cur) =>
+          cur is CartLoadedState &&
+              cur.message != null &&
+              cur.message!.action != CartAction.add &&
+              (prev is! CartLoadedState ||
+                  prev.message?.seq != cur.message!.seq),
+          listener: (context, state) {
+            if (ModalRoute.of(context)?.isCurrent != true) return;
+            final m = (state as CartLoadedState).message!;
+            m.isError ? AppSnackbar.error(m.text) : AppSnackbar.success(m.text);
+          },
+          builder: (context, state) {
+            // ---- guest ----
+            if (!_loggedIn) {
+              return EmptyStateView(
+                icon: Icons.shopping_bag_outlined,
+                title: 'Login to see your Cart',
+                message: 'Sign in to add styles to your cart and check out.',
+                buttonText: 'Login',
+                onButtonPressed: _login,
+              );
+            }
 
-          // ---- loading ----
-          if (state is CartLoadingState || state is CartInitialState) {
-            return const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
-              ),
-            );
-          }
-
-          // ---- error ----
-          if (state is CartErrorState) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.cloud_off_rounded,
-                        size: 44, color: AppColors.textTertiary),
-                    const SizedBox(height: 12),
-                    Text('Failed to load cart',
-                        style: AppTextStyle.sectionHeading),
-                    const SizedBox(height: 6),
-                    Text(state.errorMessage,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyle.caption),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: () =>
-                          context.read<CartBloc>().add(const LoadCartEvent()),
-                      child: const Text('Try Again'),
-                    ),
-                  ],
+            // ---- loading ----
+            if (state is CartLoadingState || state is CartInitialState) {
+              return const Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                 ),
-              ),
-            );
-          }
+              );
+            }
 
-          if (state is! CartLoadedState) return const SizedBox.shrink();
-
-          // ---- empty ----
-          if (state.items.isEmpty) {
-            return RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: _onRefresh,
-              child: LayoutBuilder(
-                builder: (context, c) => SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: c.maxHeight),
-                    child: EmptyStateView(
-                      icon: Icons.shopping_bag_outlined,
-                      title: 'Your Shopping Cart is Empty',
-                      message:
-                      "Looks like you haven't added any styles yet. Discover our latest arrivals!",
-                      buttonText:
-                      widget.onGoShopping == null ? null : 'Start Shopping',
-                      onButtonPressed: widget.onGoShopping,
-                    ),
+            // ---- error ----
+            if (state is CartErrorState) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.cloud_off_rounded,
+                          size: 44, color: AppColors.textTertiary),
+                      const SizedBox(height: 12),
+                      Text('Failed to load cart',
+                          style: AppTextStyle.sectionHeading),
+                      const SizedBox(height: 6),
+                      Text(state.errorMessage,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyle.caption),
+                      const SizedBox(height: 14),
+                      ElevatedButton(
+                        onPressed: () => context
+                            .read<CartBloc>()
+                            .add(const LoadCartEvent()),
+                        child: const Text('Try Again'),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            );
-          }
+              );
+            }
 
-          // ---- items + checkout bar ----
-          return Column(
-            children: [
-              Expanded(
-                child: RefreshIndicator(
-                  color: AppColors.primary,
-                  onRefresh: _onRefresh,
-                  child: ListView.separated(
+            if (state is! CartLoadedState) return const SizedBox.shrink();
+
+            // ---- empty ----
+            if (state.items.isEmpty) {
+              return RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: _onRefresh,
+                child: LayoutBuilder(
+                  builder: (context, c) => SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.all(Responsive.sp(16)),
-                    itemCount: state.items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
-                    itemBuilder: (context, i) =>
-                        _buildItem(context, state, state.items[i]),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: c.maxHeight),
+                      child: EmptyStateView(
+                        icon: Icons.shopping_bag_outlined,
+                        title: 'Your Shopping Cart is Empty',
+                        message:
+                        "Looks like you haven't added any styles yet. Discover our latest arrivals!",
+                        buttonText: widget.onGoShopping == null
+                            ? null
+                            : 'Start Shopping',
+                        onButtonPressed: widget.onGoShopping,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              _buildSummary(state),
-            ],
-          );
-        },
+              );
+            }
+
+            // ---- items + checkout bar ----
+            return Column(
+              children: [
+                Expanded(
+                  child: RefreshIndicator(
+                    color: AppColors.primary,
+                    onRefresh: _onRefresh,
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.all(Responsive.sp(16)),
+                      itemCount: state.items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 14),
+                      itemBuilder: (context, i) =>
+                          _buildItem(context, state, state.items[i]),
+                    ),
+                  ),
+                ),
+                _buildSummary(state),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _stockLabel(CartItemModel item) {
+    if (!_hasStockInfo(item)) return const SizedBox.shrink();
+
+    final String text;
+    final bool warn;
+    if (item.isOutOfStock) {
+      text = 'Out of stock';
+      warn = true;
+    } else if (item.isLowStock) {
+      text = 'Only ${item.stock} left in stock';
+      warn = true;
+    } else {
+      text = 'In stock: ${item.stock}';
+      warn = false;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        text,
+        style: AppTextStyle.caption.copyWith(
+          color: warn ? AppColors.error : AppColors.textTertiary,
+          fontWeight: warn ? FontWeight.w700 : FontWeight.w500,
+        ),
       ),
     );
   }
@@ -303,6 +389,7 @@ class _CartScreenState extends State<CartScreen> {
                       ].join('  •  '),
                       style: AppTextStyle.caption,
                     ),
+                    _stockLabel(item),
                     const SizedBox(height: 6),
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -330,8 +417,8 @@ class _CartScreenState extends State<CartScreen> {
                         _qtyStepper(context, item, busy),
                         const Spacer(),
                         Text(_rupees(item.itemTotal),
-                            style: AppTextStyle.productPrice.copyWith(
-                                fontWeight: FontWeight.w800)),
+                            style: AppTextStyle.productPrice
+                                .copyWith(fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ],
@@ -345,12 +432,10 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Widget _qtyStepper(BuildContext context, CartItemModel item, bool busy) {
-    // A button with no onTap is shown faded so it clearly looks disabled
-    // (minus at quantity 1, or both buttons while the item is updating).
-    // A disabled button still needs an onTap (empty) so it "wins" the tap
-    // and the card's own onTap (open product details) does not fire.
-    Widget btn(IconData icon, VoidCallback? onTap) {
-      final enabled = onTap != null;
+    // A faded button looks disabled. It still gets an onTap so it "wins" the
+    // tap and the card's own onTap (open product details) does not fire.
+    Widget btn(IconData icon, VoidCallback? onTap, {bool faded = false}) {
+      final enabled = onTap != null && !faded;
       return Opacity(
         opacity: enabled ? 1 : 0.35,
         child: InkWell(
@@ -365,6 +450,10 @@ class _CartScreenState extends State<CartScreen> {
         ),
       );
     }
+
+    // "+" is blocked when the quantity already reached the stock
+    final plusBlocked = _hasStockInfo(item) &&
+        (item.isOutOfStock || item.quantity >= item.stock);
 
     return Container(
       decoration: BoxDecoration(
@@ -392,8 +481,13 @@ class _CartScreenState extends State<CartScreen> {
             Icons.add,
             busy
                 ? null
+                : plusBlocked
+                ? () => AppSnackbar.warning(item.isOutOfStock
+                ? 'This item is out of stock'
+                : 'Only ${item.stock} available in stock')
                 : () => context.read<CartBloc>().add(UpdateCartQuantityEvent(
                 cartItemId: item.cartItemId, quantity: item.quantity + 1)),
+            faded: plusBlocked,
           ),
         ],
       ),
@@ -401,6 +495,8 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Widget _buildSummary(CartLoadedState state) {
+    final hasOutOfStock = state.items.any((i) => i.isOutOfStock);
+
     return Container(
       padding: EdgeInsets.symmetric(
           horizontal: Responsive.sp(16), vertical: Responsive.sp(12)),
@@ -423,7 +519,8 @@ class _CartScreenState extends State<CartScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Total (${state.pieces} ${state.pieces == 1 ? 'item' : 'items'})',
+                  Text(
+                      'Total (${state.pieces} ${state.pieces == 1 ? 'item' : 'items'})',
                       style: AppTextStyle.caption),
                   const SizedBox(height: 2),
                   Text(_rupees(state.cartTotal),
@@ -434,11 +531,12 @@ class _CartScreenState extends State<CartScreen> {
             SizedBox(
               height: 46,
               child: ElevatedButton.icon(
-                onPressed: _checkout,
+                onPressed: () => _checkout(state),
                 icon: const Icon(Icons.lock_outline_rounded, size: 18),
                 label: const Text('Checkout'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor:
+                  hasOutOfStock ? AppColors.textTertiary : AppColors.primary,
                   foregroundColor: AppColors.textLight,
                   padding: const EdgeInsets.symmetric(horizontal: 22),
                   shape: RoundedRectangleBorder(

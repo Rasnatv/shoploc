@@ -427,7 +427,12 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
       extendBodyBehindAppBar: !isWide,
       appBar: _buildAppBar(context, product),
       body: body,
-      bottomNavigationBar: _buildBottomBar(product),
+      // Out of stock: show a disabled "Out of Stock" button instead of
+      // Add to Cart / Buy Now.
+      bottomNavigationBar:
+      (!product.inStock || (variant != null && !available))
+          ? _buildOutOfStockBar()
+          : _buildBottomBar(product),
     );
   }
 
@@ -767,53 +772,45 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
           SizedBox(height: _s(20)),
         ],
 
-        // Stock status
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            SizedBox(width: _s(8)),
-            // Flexible: pill shrinks instead of overflowing on narrow screens
-            Flexible(
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                    horizontal: _s(12), vertical: _s(6)),
-                decoration: BoxDecoration(
-                  color: available
-                      ? AppColors.successLight
-                      : AppColors.errorLight,
-                  borderRadius: BorderRadius.circular(_s(20)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      available
-                          ? Icons.check_circle
-                          : Icons.warning_amber_rounded,
-                      size: _s(14),
-                      color:
-                      available ? AppColors.success : AppColors.error,
-                    ),
-                    SizedBox(width: _s(4)),
-                    Flexible(
-                      child: Text(
-                        available ? 'In Stock ($stock left)' : 'Out of Stock',
-                        overflow: TextOverflow.ellipsis,
-                        style: _ts(AppTextStyle.caption.copyWith(
-                          color: available
-                              ? AppColors.success
-                              : AppColors.error,
-                          fontWeight: FontWeight.w700,
-                        )),
+        // Stock status: shown only when in stock.
+        // Out of stock is shown once, in the bottom bar.
+        if (available) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(width: _s(8)),
+              Flexible(
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: _s(12), vertical: _s(6)),
+                  decoration: BoxDecoration(
+                    color: AppColors.successLight,
+                    borderRadius: BorderRadius.circular(_s(20)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_circle,
+                          size: _s(14), color: AppColors.success),
+                      SizedBox(width: _s(4)),
+                      Flexible(
+                        child: Text(
+                          'In Stock ($stock left)',
+                          overflow: TextOverflow.ellipsis,
+                          style: _ts(AppTextStyle.caption.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w700,
+                          )),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        SizedBox(height: _s(16)),
+            ],
+          ),
+          SizedBox(height: _s(16)),
+        ],
         const Divider(),
         SizedBox(height: _s(16)),
 
@@ -891,6 +888,55 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
         ],
         SizedBox(height: _s(32)),
       ],
+    );
+  }
+
+  // ---------- bottom bar (out of stock) ----------
+  Widget _buildOutOfStockBar() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: _s(16), vertical: _s(12)),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.borderLight)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.shadowMedium,
+            blurRadius: 10,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints:
+            BoxConstraints(maxWidth: _isWide ? 520 : double.infinity),
+            child: SizedBox(
+              width: double.infinity,
+              height: _s(50),
+              child: ElevatedButton.icon(
+                onPressed: null, // disabled
+                icon: Icon(Icons.remove_shopping_cart_outlined,
+                    size: _s(20)),
+                label: Text(
+                  'Out of Stock',
+                  style: _ts(AppTextStyle.labelLarge
+                      .copyWith(fontWeight: FontWeight.w700)),
+                ),
+                style: ElevatedButton.styleFrom(
+                  disabledBackgroundColor: AppColors.errorLight,
+                  disabledForegroundColor: AppColors.error,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(_s(12)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

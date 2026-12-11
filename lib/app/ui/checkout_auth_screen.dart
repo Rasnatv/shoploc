@@ -289,7 +289,8 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
             : Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(text, style: _body(size: 15.5, weight: FontWeight.w700)),
+            Text(text,
+                style: _body(size: 15.5, weight: FontWeight.w700)),
             SizedBox(width: Responsive.sp(10)),
             Container(
               padding: const EdgeInsets.all(4),
@@ -344,8 +345,9 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
             child: AnimatedAlign(
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutCubic,
-              alignment:
-              _isRegisterMode ? Alignment.centerLeft : Alignment.centerRight,
+              alignment: _isRegisterMode
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight,
               child: FractionallySizedBox(
                 widthFactor: 0.5,
                 heightFactor: 1,
@@ -395,8 +397,8 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text('Skip',
-              style:
-              _body(size: 13, weight: FontWeight.w700, color: Colors.white)),
+              style: _body(
+                  size: 13, weight: FontWeight.w700, color: Colors.white)),
           const SizedBox(width: 4),
           Icon(Icons.arrow_forward_ios_rounded,
               size: Responsive.sp(11), color: Colors.white),
@@ -468,8 +470,8 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
 
   Widget _header() {
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-          Responsive.sp(24), Responsive.sp(8), Responsive.sp(24), Responsive.sp(34)),
+      padding: EdgeInsets.fromLTRB(Responsive.sp(24), Responsive.sp(8),
+          Responsive.sp(24), Responsive.sp(34)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -489,7 +491,8 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
               children: [
                 Container(
                   padding: EdgeInsets.symmetric(
-                      horizontal: Responsive.sp(12), vertical: Responsive.sp(5)),
+                      horizontal: Responsive.sp(12),
+                      vertical: Responsive.sp(5)),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.16),
                     borderRadius: BorderRadius.circular(20),
@@ -551,8 +554,8 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
     ),
   );
 
-  /// White bottom sheet-like card. Expands to fill the remaining height so
-  /// no blue background is visible below it.
+  /// White bottom sheet-like card. Always uses its natural height; the white
+  /// filler sliver in build() covers any leftover space below it.
   Widget _formCard(BuildContext context, bool isLoading, double gap) {
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -668,36 +671,29 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
                         bottom: -90, right: -60, child: _blob(220, 0.05)),
                     SafeArea(
                       bottom: false,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            SingleChildScrollView(
-                              keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                              child: Align(
-                                alignment: Alignment.topCenter,
-                                child: ConstrainedBox(
-                                  // Content is at least as tall as the screen,
-                                  // so the white card can reach the bottom.
-                                  constraints: BoxConstraints(
-                                    maxWidth: 480,
-                                    minHeight: constraints.maxHeight,
-                                  ),
-                                  child: IntrinsicHeight(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                      children: [
-                                        _header(),
-                                        Expanded(
-                                          child:
-                                          _formCard(context, isLoading, gap),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          // The card always takes its natural height (so it can
+                          // never overflow, even when validation errors appear
+                          // or the keyboard is open). An empty white filler
+                          // sliver below it covers any leftover screen height
+                          // on tall phones, so no blue shows at the bottom.
+                          child: CustomScrollView(
+                            keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                            slivers: [
+                              SliverToBoxAdapter(child: _header()),
+                              SliverToBoxAdapter(
+                                child: _formCard(context, isLoading, gap),
                               ),
-                            ),
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Container(color: Colors.white),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
