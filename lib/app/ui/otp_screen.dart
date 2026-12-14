@@ -29,53 +29,79 @@ class OtpScreen extends StatefulWidget {
   State<OtpScreen> createState() => _OtpScreenState();
 }
 
-class _OtpScreenState extends State<OtpScreen> {
+class _OtpScreenState extends State<OtpScreen> with WidgetsBindingObserver {
   static const int _otpLength = 6;
-  static const int _resendSeconds = 60;
+
+  /// OTP validity: 5 minutes (5:00). Change here if needed.
+  static const int _otpSeconds = 300;
+
   static const Color _themeBlue = AppColors.brandBlue;
   static final Color _themeBlueDark = Color.lerp(_themeBlue, Colors.black, 0.28)!;
 
   final _otpController = TextEditingController();
   final _focusNode = FocusNode();
   Timer? _timer;
-  int _secondsLeft = _resendSeconds;
+  late DateTime _expiresAt;
+  int _secondsLeft = _otpSeconds;
 
   bool get _isRegister => widget.verificationType == 'register';
+  bool get _expired => _secondsLeft <= 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _startTimer();
     _otpController.addListener(() => setState(() {}));
     _focusNode.addListener(() => setState(() {}));
   }
 
+  /// Starts a fresh 5:00 countdown.
   void _startTimer() {
     _timer?.cancel();
-    _secondsLeft = _resendSeconds;
+    _expiresAt = DateTime.now().add(const Duration(seconds: _otpSeconds));
+    _secondsLeft = _otpSeconds;
     if (mounted) setState(() {});
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      if (_secondsLeft <= 1) t.cancel();
-      setState(() => _secondsLeft--);
-    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  /// Time is calculated from the end time, so it stays correct even if the
+  /// app was in the background.
+  void _tick() {
+    if (!mounted) {
+      _timer?.cancel();
+      return;
+    }
+    final left = _expiresAt.difference(DateTime.now()).inSeconds;
+    setState(() => _secondsLeft = left < 0 ? 0 : left);
+    if (left <= 0) _timer?.cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _tick();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _otpController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  bool get _busy => context.read<AuthBloc>().state is AuthLoadingState;
+  String get _timeText {
+    final m = (_secondsLeft ~/ 60).toString().padLeft(2, '0');
+    final s = (_secondsLeft % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
 
   void _verify() {
-    if (_busy) return;
+    if (_expired) {
+      AppSnackbar.error('OTP expired. Please resend a new code.');
+      return;
+    }
     final otp = _otpController.text.trim();
     if (otp.length != _otpLength) {
       AppSnackbar.error('Please enter the 6 digit OTP');
@@ -90,10 +116,11 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 
   void _resend() {
-    if (_secondsLeft > 0 || _busy) return;
+    if (!_expired) return;
     _otpController.clear();
     context.read<AuthBloc>().add(ResendOtpRequested());
     _startTimer();
+    _focusNode.requestFocus();
   }
 
   // ---------- UI helpers ----------
@@ -261,147 +288,103 @@ class _OtpScreenState extends State<OtpScreen> {
   Widget _otpBoxes() {
     final text = _otpController.text;
     final activeIndex = text.length.clamp(0, _otpLength - 1);
-    final hasFocus = _focusNode.hasFocus;
+    final hasFocus = _focusNode.hasFocus && !_expired;
 
     return GestureDetector(
-      onTap: () => _focusNode.requestFocus(),
-      child: Stack(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(_otpLength, (i) {
-              final filled = i < text.length;
-              final isActive = hasFocus && i == activeIndex;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOut,
-                width: Responsive.sp(47),
-                height: Responsive.sp(60),
-                alignment: Alignment.center,
-                transform: Matrix4.identity()..scale(isActive ? 1.06 : 1.0),
-                transformAlignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: filled
-                      ? _themeBlue.withOpacity(0.08)
-                      : AppColors.inputBackground,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isActive
-                        ? _themeBlue
-                        : (filled ? _themeBlue.withOpacity(0.45) : Colors.transparent),
-                    width: isActive ? 2 : 1.4,
-                  ),
-                  boxShadow: isActive
-                      ? [
-                    BoxShadow(
-                      color: _themeBlue.withOpacity(0.22),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
-                    )
-                  ]
-                      : null,
-                ),
-                child: filled
-                    ? Text(
-                  text[i],
-                  style: GoogleFonts.plusJakartaSans(
-                    textStyle: TextStyle(
-                      fontFamily: AppTextStyle.bodyFont,
-                      fontSize: Responsive.sp(24),
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                )
-                    : (isActive
-                    ? Container(
-                  width: 2,
-                  height: Responsive.sp(24),
-                  decoration: BoxDecoration(
-                    color: _themeBlue,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                )
-                    : null),
-              );
-            }),
-          ),
-          // Invisible field that actually captures the input / autofill.
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0,
-              child: TextField(
-                controller: _otpController,
-                focusNode: _focusNode,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                maxLength: _otpLength,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                enableInteractiveSelection: false,
-                showCursor: false,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  counterText: '',
-                  border: InputBorder.none,
-                ),
-                onChanged: (v) {
-                  final loading = context.read<AuthBloc>().state is AuthLoadingState;
-                  if (v.length == _otpLength && !loading) _verify();
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _primaryButton(String text, bool loading, VoidCallback onTap) {
-    return Container(
-      width: double.infinity,
-      height: Responsive.sp(56),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [_themeBlue, _themeBlueDark]),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: _themeBlue.withOpacity(loading ? 0.0 : 0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: Colors.transparent,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        ),
-        onPressed: loading ? null : onTap,
-        child: loading
-            ? const SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-          ),
-        )
-            : Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+      onTap: _expired ? null : () => _focusNode.requestFocus(),
+      child: Opacity(
+        opacity: _expired ? 0.45 : 1,
+        child: Stack(
           children: [
-            Text(text, style: _body(size: 15.5, weight: FontWeight.w700)),
-            SizedBox(width: Responsive.sp(10)),
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                shape: BoxShape.circle,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(_otpLength, (i) {
+                final filled = i < text.length;
+                final isActive = hasFocus && i == activeIndex;
+                return AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  width: Responsive.sp(47),
+                  height: Responsive.sp(60),
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()..scale(isActive ? 1.06 : 1.0),
+                  transformAlignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: filled
+                        ? _themeBlue.withOpacity(0.08)
+                        : AppColors.inputBackground,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isActive
+                          ? _themeBlue
+                          : (filled
+                          ? _themeBlue.withOpacity(0.45)
+                          : Colors.transparent),
+                      width: isActive ? 2 : 1.4,
+                    ),
+                    boxShadow: isActive
+                        ? [
+                      BoxShadow(
+                        color: _themeBlue.withOpacity(0.22),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      )
+                    ]
+                        : null,
+                  ),
+                  child: filled
+                      ? Text(
+                    text[i],
+                    style: GoogleFonts.plusJakartaSans(
+                      textStyle: TextStyle(
+                        fontFamily: AppTextStyle.bodyFont,
+                        fontSize: Responsive.sp(24),
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  )
+                      : (isActive
+                      ? Container(
+                    width: 2,
+                    height: Responsive.sp(24),
+                    decoration: BoxDecoration(
+                      color: _themeBlue,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  )
+                      : null),
+                );
+              }),
+            ),
+            // Invisible field that actually captures the input / autofill.
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0,
+                child: TextField(
+                  controller: _otpController,
+                  focusNode: _focusNode,
+                  autofocus: true,
+                  enabled: !_expired,
+                  keyboardType: TextInputType.number,
+                  maxLength: _otpLength,
+                  autofillHints: const [AutofillHints.oneTimeCode],
+                  enableInteractiveSelection: false,
+                  showCursor: false,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (v) {
+                    final loading =
+                    context.read<AuthBloc>().state is AuthLoadingState;
+                    if (v.length == _otpLength && !loading && !_expired) {
+                      _verify();
+                    }
+                  },
+                ),
               ),
-              child: Icon(Icons.arrow_forward_rounded, size: Responsive.sp(16)),
             ),
           ],
         ),
@@ -409,13 +392,75 @@ class _OtpScreenState extends State<OtpScreen> {
     );
   }
 
+  Widget _primaryButton(
+      String text, bool loading, bool enabled, VoidCallback onTap) {
+    final active = enabled && !loading;
+    return Opacity(
+      opacity: enabled ? 1 : 0.5,
+      child: Container(
+        width: double.infinity,
+        height: Responsive.sp(56),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [_themeBlue, _themeBlueDark]),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: _themeBlue.withOpacity(active ? 0.35 : 0.0),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: Colors.transparent,
+            disabledForegroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          ),
+          onPressed: active ? onTap : null,
+          child: loading
+              ? const SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+            ),
+          )
+              : Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(text, style: _body(size: 15.5, weight: FontWeight.w700)),
+              SizedBox(width: Responsive.sp(10)),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.arrow_forward_rounded, size: Responsive.sp(16)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 5:00 countdown while the code is valid, Resend button once it expires.
   Widget _resendRow(bool loading) {
     final base = _body(size: 13.5, color: AppColors.textSecondary);
+    final lowTime = _secondsLeft <= 30;
+    final timeColor = lowTime ? AppColors.error : _themeBlue;
 
     return Center(
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
-        child: _secondsLeft > 0
+        child: !_expired
             ? Container(
           key: const ValueKey('timer'),
           padding: EdgeInsets.symmetric(
@@ -431,23 +476,24 @@ class _OtpScreenState extends State<OtpScreen> {
                 width: Responsive.sp(18),
                 height: Responsive.sp(18),
                 child: CircularProgressIndicator(
-                  value: _secondsLeft / _resendSeconds,
+                  value: _secondsLeft / _otpSeconds,
                   strokeWidth: 2.4,
-                  backgroundColor: _themeBlue.withOpacity(0.15),
-                  valueColor: const AlwaysStoppedAnimation<Color>(_themeBlue),
+                  backgroundColor: timeColor.withOpacity(0.15),
+                  valueColor: AlwaysStoppedAnimation<Color>(timeColor),
                 ),
               ),
               SizedBox(width: Responsive.sp(10)),
               RichText(
                 text: TextSpan(
-                  text: 'Resend code in ',
+                  text: 'Code expires in ',
                   style: base,
                   children: [
                     TextSpan(
-                      text: '00:${_secondsLeft.toString().padLeft(2, '0')}',
-                      style: const TextStyle(
-                        color: _themeBlue,
+                      text: _timeText,
+                      style: TextStyle(
+                        color: timeColor,
                         fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -456,68 +502,43 @@ class _OtpScreenState extends State<OtpScreen> {
             ],
           ),
         )
-            : GestureDetector(
+            : Column(
           key: const ValueKey('resend'),
-          onTap: loading ? null : _resend,
-          child: Container(
-            padding: EdgeInsets.symmetric(
-                horizontal: Responsive.sp(16), vertical: Responsive.sp(10)),
-            decoration: BoxDecoration(
-              color: _themeBlue.withOpacity(0.08),
-              borderRadius: BorderRadius.circular(24),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Code expired',
+              style: _body(
+                  size: 13.5, weight: FontWeight.w700, color: AppColors.error),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.refresh_rounded,
-                    size: Responsive.sp(16), color: _themeBlue),
-                SizedBox(width: Responsive.sp(6)),
-                Text("Didn't get the code? ", style: base),
-                Text('Resend',
-                    style: _body(
-                        size: 13.5,
-                        weight: FontWeight.w800,
-                        color: _themeBlue)),
-              ],
+            SizedBox(height: Responsive.sp(8)),
+            GestureDetector(
+              onTap: loading ? null : _resend,
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                    horizontal: Responsive.sp(16), vertical: Responsive.sp(10)),
+                decoration: BoxDecoration(
+                  color: _themeBlue.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.refresh_rounded,
+                        size: Responsive.sp(16), color: _themeBlue),
+                    SizedBox(width: Responsive.sp(6)),
+                    Text("Didn't get the code? ", style: base),
+                    Text('Resend',
+                        style: _body(
+                            size: 13.5,
+                            weight: FontWeight.w800,
+                            color: _themeBlue)),
+                  ],
+                ),
+              ),
             ),
-          ),
+          ],
         ),
-      ),
-    );
-  }
-
-  /// White card. Fills all remaining height (no blue strip at the bottom,
-  /// even with the keyboard open) and scrolls if the content is taller.
-  Widget _card(bool loading) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-          Responsive.sp(22),
-          Responsive.sp(28),
-          Responsive.sp(22),
-          Responsive.sp(24) + MediaQuery.of(context).padding.bottom),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(36)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.12),
-            blurRadius: 30,
-            offset: const Offset(0, -8),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _emailChip(),
-          SizedBox(height: Responsive.sp(28)),
-          _otpBoxes(),
-          SizedBox(height: Responsive.sp(30)),
-          _primaryButton('Verify & Continue', loading, _verify),
-          SizedBox(height: Responsive.sp(20)),
-          _resendRow(loading),
-        ],
       ),
     );
   }
@@ -558,20 +579,55 @@ class _OtpScreenState extends State<OtpScreen> {
                   Positioned(top: 120, left: -70, child: _blob(150, 0.06)),
                   SafeArea(
                     bottom: false,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: CustomScrollView(
-                          keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                          slivers: [
-                            SliverToBoxAdapter(child: _header()),
-                            SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: _card(loading),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _header(),
+                                Container(
+                                  constraints: BoxConstraints(
+                                      minHeight: constraints.maxHeight * 0.62),
+                                  padding: EdgeInsets.fromLTRB(
+                                      Responsive.sp(22),
+                                      Responsive.sp(28),
+                                      Responsive.sp(22),
+                                      Responsive.sp(24) +
+                                          MediaQuery.of(context).padding.bottom),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(36)),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.12),
+                                        blurRadius: 30,
+                                        offset: const Offset(0, -8),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _emailChip(),
+                                      SizedBox(height: Responsive.sp(28)),
+                                      _otpBoxes(),
+                                      SizedBox(height: Responsive.sp(30)),
+                                      _primaryButton('Verify & Continue', loading,
+                                          !_expired, _verify),
+                                      SizedBox(height: Responsive.sp(20)),
+                                      _resendRow(loading),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),

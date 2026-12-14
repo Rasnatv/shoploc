@@ -14,7 +14,6 @@ class DioErrorHandler {
     if (prefs.isLoggedIn() != true) return; // already cleared (parallel 401s)
     prefs.clearSession(); // token, user id/name/email, isLoggedIn=false
   }
-
   static StateModel<T> handle<T>(DioException e) {
     final code = e.response?.statusCode;
     final msg = _extract(e.response?.data);

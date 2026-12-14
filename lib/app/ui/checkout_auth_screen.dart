@@ -222,7 +222,7 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
           fontFamily: AppTextStyle.bodyFont, fontSize: Responsive.sp(14)),
       validator: DValidator.validateEmail,
       decoration:
-      _decoration('you@example.com', icon: Icons.mail_outline_rounded),
+      _decoration('Enter your email', icon: Icons.mail_outline_rounded),
     ),
   );
 
@@ -244,7 +244,7 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
         letterSpacing: 0.6,
       ),
       decoration: _decoration(
-        'Enter referral or salesman code',
+        'Enter referral code',
         icon: Icons.card_giftcard_outlined,
         hintSize: 13,
       ),

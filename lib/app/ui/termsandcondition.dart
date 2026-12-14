@@ -190,8 +190,6 @@ class _TermsViewState extends State<_TermsView> {
                   _card(index: i, section: sections[i]),
                   SizedBox(height: Responsive.sp(16)),
                 ],
-                SizedBox(height: Responsive.sp(4)),
-                _contactButton(),
                 SizedBox(height: Responsive.sp(28)),
               ],
             ),
@@ -483,24 +481,4 @@ class _TermsViewState extends State<_TermsView> {
     );
   }
 
-  // ---------------- bottom button ----------------
-  Widget _contactButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: Responsive.sp(48),
-      child: ElevatedButton.icon(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.brandBlue,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-        onPressed: _openEnquiry,
-        icon: Icon(Icons.send_rounded, size: Responsive.sp(16)),
-        label: Text('Have a question? Contact Us',
-            style: _body(14, color: Colors.white, weight: FontWeight.w700)),
-      ),
-    );
-  }
 }

@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
-/// Centralized Typography system for Shoploc.
-/// Combines Playfair Display (for high-fashion boutique editorial headings)
-/// and Plus Jakarta Sans (for ultra-crisp, legible modern e-commerce body and UI elements).
 class AppTextStyle {
   AppTextStyle._();
 

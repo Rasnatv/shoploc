@@ -146,8 +146,6 @@ class _View extends StatelessWidget {
                   ),
                   SizedBox(height: Responsive.sp(16)),
                 ],
-                SizedBox(height: Responsive.sp(4)),
-                _contactButton(context),
                 SizedBox(height: Responsive.sp(28)),
               ],
             ),
@@ -319,26 +317,4 @@ class _View extends StatelessWidget {
     );
   }
 
-  // ---------------- contact button ----------------
-  Widget _contactButton(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: Responsive.sp(48),
-      child: ElevatedButton.icon(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _teal,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-        onPressed: () {
-          context.push(AppRouter.enquiry);
-        },
-        icon: Icon(Icons.mail_outline_rounded, size: Responsive.sp(18)),
-        label: Text('Contact Us',
-            style: _body(14, color: Colors.white, weight: FontWeight.w700)),
-      ),
-    );
-  }
 }

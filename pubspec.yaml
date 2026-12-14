@@ -53,6 +53,8 @@ dependencies:
   connectivity_plus: ^7.3.0
   webview_flutter: ^4.10.0
   android_intent_plus: ^6.1.0
+  path_provider: ^2.1.2
+  open_filex: ^4.4.0
 
 dev_dependencies:
   flutter_test:
