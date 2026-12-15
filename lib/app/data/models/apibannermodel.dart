@@ -1,47 +1,75 @@
+/// Values of the admin-panel "App Screen" dropdown.
+/// They must match the strings the backend sends in `app_screen`.
+class BannerScreen {
+  BannerScreen._();
+
+  static const String none = '';
+  static const String allProducts = 'AllProductsScreen';
+  static const String bestSellers = 'BestSellersScreen';
+  static const String trending = 'TrendingScreen';
+  static const String subCategoryProducts = 'SubCategoryProductsScreen';
+  static const String categories = 'CategoriesScreen';
+  static const String productDetails = 'ProductDetailsScreen';
+}
+
 /// One banner from GET /banners
 class BannerApiModel {
   final int id;
   final String image;
 
-  /// Where the banner goes when tapped, e.g.
-  /// "https://shoploc.in/product/elegant-solid-top". Empty = no link.
-  final String link;
-
-  /// Optional: if the backend sends "product_id" the app opens that product
-  /// directly (best option, no slug lookup needed).
-  final int productId;
+  /// Which app screen to open on tap (see [BannerScreen]).
+  /// Empty / "None" = no navigation.
+  final String appScreen;
+  final String appTargetId;
 
   const BannerApiModel({
     required this.id,
     required this.image,
-    this.link = '',
-    this.productId = 0,
+    this.appScreen = '',
+    this.appTargetId = '',
   });
 
-  bool get hasLink => link.trim().isNotEmpty;
+  /// Target id as an int (null when empty / not a number).
+  int? get targetId => int.tryParse(appTargetId.trim());
+
+  bool get hasAction {
+    final s = appScreen.trim();
+    return s.isNotEmpty && s.toLowerCase() != 'none';
+  }
 
   factory BannerApiModel.fromJson(Map<String, dynamic> json) => BannerApiModel(
     id: int.tryParse(json['id']?.toString() ?? '') ?? 0,
     image: json['image']?.toString() ?? '',
-    link: json['link']?.toString().trim() ?? '',
-    productId: int.tryParse(json['product_id']?.toString() ?? '') ?? 0,
+    appScreen: json['app_screen']?.toString().trim() ?? '',
+    appTargetId: json['app_target_id']?.toString().trim() ?? '',
   );
 }
 
-/// GET /banners -> { message, data: [ {id, image, link}, ... ] }
+/// GET /banners ->
+/// { status, status_code, message, data: [ {id, image, app_screen, app_target_id}, ... ] }
 class BannersResponse {
+  final String status;
+  final String statusCode;
   final String message;
   final List<BannerApiModel> banners;
 
-  const BannersResponse({required this.message, required this.banners});
+  const BannersResponse({
+    this.status = '',
+    this.statusCode = '',
+    required this.message,
+    required this.banners,
+  });
 
   factory BannersResponse.fromJson(Map<String, dynamic> json) {
     final raw = json['data'];
     return BannersResponse(
+      status: json['status']?.toString() ?? '',
+      statusCode: json['status_code']?.toString() ?? '',
       message: json['message']?.toString() ?? '',
       banners: raw is List
           ? raw
-          .map((e) => BannerApiModel.fromJson(Map<String, dynamic>.from(e as Map)))
+          .map((e) =>
+          BannerApiModel.fromJson(Map<String, dynamic>.from(e as Map)))
           .where((b) => b.image.isNotEmpty)
           .toList()
           : const [],

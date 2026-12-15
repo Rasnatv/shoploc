@@ -55,6 +55,7 @@ dependencies:
   android_intent_plus: ^6.1.0
   path_provider: ^2.1.2
   open_filex: ^4.4.0
+  deferred_links: ^0.0.2
 
 dev_dependencies:
   flutter_test:

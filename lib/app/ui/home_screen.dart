@@ -129,6 +129,78 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted) _recentBloc.add(const RefreshRecentViewsEvent());
   }
 
+  /// Finds a category by id at ANY depth.
+  /// Returns the category and (for a sub-category) its parent.
+  ({CategoryApiModel? item, CategoryApiModel? parent}) _findCategory(
+      List<CategoryApiModel> list,
+      int id, {
+        CategoryApiModel? parent,
+      }) {
+    for (final c in list) {
+      if (c.id == id) return (item: c, parent: parent);
+      final inChild = _findCategory(c.children, id, parent: c);
+      if (inChild.item != null) return inChild;
+    }
+    return (item: null, parent: null);
+  }
+
+  /// Opens the screen selected for this banner in the admin panel.
+  void _onBannerTap(BannerApiModel banner, List<CategoryApiModel> categories) {
+    if (!banner.hasAction) return; // "None" -> do nothing
+
+    final id = banner.targetId;
+
+    switch (banner.appScreen) {
+      case BannerScreen.allProducts:
+        context.push(AppRouter.allProducts);
+        break;
+
+      case BannerScreen.bestSellers:
+        context.push(AppRouter.bestSellers);
+        break;
+
+      case BannerScreen.trending:
+        context.push(AppRouter.trending);
+        break;
+
+    // app_target_id = product id  (e.g. "21")
+      case BannerScreen.productDetails:
+        if (id != null && id > 0) {
+          context.push(AppRouter.productPath(id));
+        }
+        break;
+
+      case BannerScreen.categories:
+        if (id != null) {
+          final found = _findCategory(categories, id);
+          final target = found.parent ?? found.item;
+          if (target != null) {
+            context.push(AppRouter.categories, extra: {'category': target});
+            break;
+          }
+        }
+        context.push(AppRouter.categories);
+        break;
+
+    // app_target_id = sub-category id  (e.g. "49")
+      case BannerScreen.subCategoryProducts:
+        if (id == null || id <= 0) return;
+        final found = _findCategory(categories, id);
+        // If the id is not in the home category list, still open the page
+        // with just the id (products are loaded by id).
+        final sub = found.item ??
+            CategoryApiModel(id: id, name: 'Products', image: '');
+        context.push(
+          AppRouter.subCategoryProducts,
+          extra: {'subCategory': sub, 'parentName': found.parent?.name},
+        );
+        break;
+
+      default:
+        break;
+    }
+  }
+
   /// Opens the Categories page with [category] already selected.
   /// For a subcategory pill, pass its PARENT category.
   void _openCategory(CategoryApiModel category) {
@@ -243,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _buildSearchBar(),
                         const SizedBox(height: 16),
                         if (state.banners.isNotEmpty) ...[
-                          _buildBannerCarousel(state.banners),
+                          _buildBannerCarousel(state.banners, state.categories),
                           const SizedBox(height: 20),
                         ],
                         if (state.categories.isNotEmpty) ...[
@@ -366,7 +438,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildBannerCarousel(List<BannerApiModel> banners) {
+  // ---------------- BANNERS ----------------
+  Widget _buildBannerCarousel(
+      List<BannerApiModel> banners, List<CategoryApiModel> categories) {
     _bannerCount = banners.length;
     final active = _activeBanner.clamp(0, banners.length - 1);
 
@@ -382,8 +456,8 @@ class _HomeScreenState extends State<HomeScreen> {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: GestureDetector(
-                  // banner tap -> All Products screen
-                  onTap: () => context.push(AppRouter.allProducts),
+                  // banner tap -> screen chosen in the admin panel
+                  onTap: () => _onBannerTap(banners[index], categories),
                   child: Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
@@ -427,6 +501,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ],
     );
   }
+
   // ---------------- CATEGORIES ----------------
   Widget _buildCategoriesSection(HomeLoadedState state) {
     final circle = _categoryCircle;

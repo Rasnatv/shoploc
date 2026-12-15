@@ -129,6 +129,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.15"
+  deferred_links:
+    dependency: "direct main"
+    description:
+      name: deferred_links
+      sha256: "70399b59dbdec835e5c463534ee2b16724bdc7ad4e815df10e33a488a39425c6"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.2"
   device_info_plus:
     dependency: "direct main"
     description:
