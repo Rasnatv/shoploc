@@ -10,10 +10,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../data/models/privacypolicymodel.dart';
 import '../widgets/responsive.dart';
-import 'package:go_router/go_router.dart';
-import '../router/app_router.dart';
 
-/// Privacy policy loaded from GET /privacy-policy.
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
