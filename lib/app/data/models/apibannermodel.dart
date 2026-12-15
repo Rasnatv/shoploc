@@ -1,5 +1,4 @@
-/// Values of the admin-panel "App Screen" dropdown.
-/// They must match the strings the backend sends in `app_screen`.
+
 class BannerScreen {
   BannerScreen._();
 

@@ -7,7 +7,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shoploc/app/core/theme/app_colors.dart';
 import 'package:shoploc/app/core/theme/app_text_style.dart';
 import 'package:shoploc/app/core/services/referral_service.dart';
-import 'package:shoploc/app/core/utils/object_factory.dart';
 import 'package:shoploc/app/core/utils/validator.dart';
 import 'package:shoploc/app/widgets/appsnackbar.dart';
 import 'package:shoploc/app/widgets/responsive.dart';
