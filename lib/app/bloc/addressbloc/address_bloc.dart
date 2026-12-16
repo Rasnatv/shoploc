@@ -1,13 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../apiprovider/addressprovider.dart';
 import '../../core/utils/object_factory.dart';
-
 import '../../data/models/addressmodel.dart';
 import '../../data/models/statemodel.dart';
-import '../checkout/checkout_bloc.dart';
 import 'address_event.dart';
 import 'address_state.dart';
-
 
 class AddressBloc extends Bloc<AddressEvent, AddressState> {
   final AddressProvider _provider;
@@ -107,7 +104,6 @@ class AddressBloc extends Bloc<AddressEvent, AddressState> {
     }
   }
 
-  // ---------------- ADD ----------------
   Future<void> _onAdd(AddAddressEvent e, Emitter<AddressState> emit) async {
     if (!_loggedIn) {
       emit(_loaded.copyWith(
@@ -213,8 +209,6 @@ class AddressBloc extends Bloc<AddressEvent, AddressState> {
           AddressAction.delete),
     ));
   }
-
-  // ---------------- SELECT ----------------
   void _onSelect(SelectAddressEvent e, Emitter<AddressState> emit) {
     final s = state;
     if (s is! AddressLoadedState || !s.addresses.any((a) => a.id == e.addressId)) {

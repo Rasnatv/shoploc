@@ -1,15 +1,8 @@
 import 'dart:async';
 import 'dart:io';
-
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 
-/// Watches the device's internet status.
-///
-/// `isOnline` is a [ValueNotifier] so any widget can listen to it.
-/// It checks two things:
-///   1. connectivity_plus says there is a network (Wi-Fi / mobile data), and
-///   2. a real DNS lookup works (Wi-Fi can be connected with no internet).
 class ConnectivityService {
   ConnectivityService._();
   static final ConnectivityService instance = ConnectivityService._();

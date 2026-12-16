@@ -1,6 +1,5 @@
 import '../../data/models/addressmodel.dart';
 
-
 abstract class AddressEvent {
   const AddressEvent();
 }

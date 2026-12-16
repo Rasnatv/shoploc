@@ -45,11 +45,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late final AnimationController _ambientController;
   late final Animation<double> _ambientAnimation;
 
-  // Put these 3 images in assets/images/ with exactly these names
-  // (or change the names below):
-  //   onboarding_shop.png      -> phone with store awning, dress & teddy
-  //   onboarding_cart.png      -> shopping cart with colourful bags
-  //   onboarding_delivery.png  -> ShopLoc delivery rider on scooter
   final List<OnboardingItem> _pages = const [
     OnboardingItem(
       tag: '🏪 Welcome to ShopLoc',
