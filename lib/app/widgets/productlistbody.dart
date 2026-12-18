@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shoploc/app/widgets/product_card.dart';
@@ -9,13 +8,9 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../data/models/homemodel.dart';
 
-/// Shared paginated grid used by the New Arrivals / Trending / Best Sellers
-/// screens. Needs a [ProductListBloc] above it in the widget tree.
 class ProductListBody extends StatefulWidget {
   final void Function(HomeProductModel product) onProductTap;
 
-  /// false -> hides the top-left badge (Best Seller / Hot Trend / Featured)
-  /// on every card of this list.
   final bool showTag;
 
   const ProductListBody({

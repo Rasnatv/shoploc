@@ -103,9 +103,6 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
     }
   }
 
-  // ------------------------------------------------------------------
-  // tab switching + api sync
-  // ------------------------------------------------------------------
 
   /// One place for every tab change (tap, callbacks, router jump).
   void _selectTab(int index) {
@@ -178,7 +175,7 @@ class _MainBottomNavScreenState extends State<MainBottomNavScreen> {
 
   // ------------------------------------------------------------------
   // build
-  // ------------------------------------------------------------------
+  // --------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {

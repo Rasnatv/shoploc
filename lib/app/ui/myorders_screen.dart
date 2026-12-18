@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,6 +10,7 @@ import '../core/theme/app_text_style.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/object_factory.dart';
 import '../data/models/ordersmodel.dart';
+import '../widgets/appsnackbar.dart';
 import '../widgets/empty_state_view.dart';
 import '../widgets/network_image_with_fallback.dart';
 import '../widgets/paymentstatuschip.dart';
@@ -112,9 +112,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return parts.join('  •  ');
   }
 
-  /// Open the product detail screen for an ordered item.
+  /// Open the product detail screen, unless the product was deleted.
   void _openProduct(OrderItemModel item) {
-    if (item.productId <= 0) return;
+    if (!item.canOpenProduct) {
+      AppSnackbar.warning('This product is no longer available');
+      return;
+    }
     context.push(AppRouter.productPath(item.productId));
   }
 
@@ -206,8 +209,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         title: 'No Orders Yet',
                         message:
                         'You have not placed any orders yet. Discover our latest collections and start shopping!',
-                        buttonText:
-                        widget.onGoShopping == null ? null : 'Start Shopping',
+                        buttonText: widget.onGoShopping == null
+                            ? null
+                            : 'Start Shopping',
                         onButtonPressed: widget.onGoShopping,
                       ),
                     ),
@@ -331,7 +335,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             if (first != null)
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                // product tap -> product detail (card tap still opens details)
+                // product tap -> product detail (deleted -> message only)
                 onTap: () => _openProduct(first),
                 child: Row(
                   children: [
@@ -340,8 +344,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       child: SizedBox(
                         width: 60,
                         height: 70,
-                        child: NetworkImageWithFallback(
-                            imageUrl: first.image, fit: BoxFit.cover),
+                        child: Opacity(
+                          opacity: first.isDeleted ? 0.5 : 1,
+                          child: NetworkImageWithFallback(
+                              imageUrl: first.image, fit: BoxFit.cover),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -402,4 +409,3 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 }
-

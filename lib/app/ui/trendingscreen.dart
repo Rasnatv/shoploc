@@ -11,25 +11,19 @@ import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
-/// Trending Right Now - full list (GET /products/trending)
 class TrendingScreen extends StatelessWidget {
   const TrendingScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Refresh screen metrics (re-runs on rotation / window resize).
     Responsive.init(context);
 
-    // A product list needs more room than the 480/520 that
-    // Responsive.contentMaxWidth gives, so it has its own caps.
     final double maxWidth = Responsive.value(
       mobile: double.infinity,
       tablet: 900.0,
       desktop: 1200.0,
     );
 
-    // Space left on each side when the content is centered. Used to line
-    // the app bar title up with the content instead of the screen edge.
     final double sideSpace = Responsive.screenWidth > maxWidth
         ? (Responsive.screenWidth - maxWidth) / 2
         : 0.0;

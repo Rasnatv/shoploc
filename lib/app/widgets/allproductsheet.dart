@@ -1,10 +1,10 @@
+
 import 'package:flutter/material.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/productsort.dart';
 
-/// Bottom sheet: pick a sort option. Returns the chosen [ProductSort].
 Future<ProductSort?> showSortSheet(
     BuildContext context, ProductSort current) {
   return showModalBottomSheet<ProductSort>(
@@ -46,9 +46,6 @@ Future<ProductSort?> showSortSheet(
   );
 }
 
-/// Bottom sheet: pick a price range.
-/// Returns a [PriceRange] (Apply) or null (dismissed).
-/// "Reset" returns the full range, which the bloc treats as "no filter".
 Future<PriceRange?> showPriceFilterSheet(
     BuildContext context, PriceRange? current) {
   return showModalBottomSheet<PriceRange>(
@@ -79,13 +76,58 @@ class _PriceFilterSheetState extends State<_PriceFilterSheet> {
     PriceRange(min: 5000, max: PriceLimits.max),
   ];
 
+  /// Slider stops. Every gap is at least 500, so the range can never be 0 - 0.
+  static const _steps = <double>[
+    0, 500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500,
+    10000, 15000, 20000, 30000, 50000, 75000, PriceLimits.max,
+  ];
+
   late RangeValues _values;
+
+  int get _last => _steps.length - 1;
+
+  int _nearestIndex(double price) {
+    var best = 0;
+    for (var i = 1; i < _steps.length; i++) {
+      if ((_steps[i] - price).abs() < (_steps[best] - price).abs()) best = i;
+    }
+    return best;
+  }
+
+  /// Price range -> thumb positions, keeping at least one step between them.
+  RangeValues _toSlider(double min, double max) {
+    final start = _nearestIndex(min).clamp(0, _last - 1);
+    final end = _nearestIndex(max).clamp(start + 1, _last);
+    return RangeValues(start.toDouble(), end.toDouble());
+  }
+
+  /// Stops the thumbs from meeting while swiping.
+  void _onSlide(RangeValues v) {
+    var start = v.start.roundToDouble();
+    var end = v.end.roundToDouble();
+    if (end - start < 1) {
+      if (start != _values.start) {
+        start = end - 1; // left thumb is moving
+      } else {
+        end = start + 1; // right thumb is moving
+      }
+    }
+    if (start < 0) {
+      start = 0;
+      end = 1;
+    }
+    if (end > _last) {
+      end = _last.toDouble();
+      start = end - 1;
+    }
+    setState(() => _values = RangeValues(start, end));
+  }
 
   @override
   void initState() {
     super.initState();
     final c = widget.current;
-    _values = RangeValues(
+    _values = _toSlider(
       c?.min ?? PriceLimits.min,
       c?.max ?? PriceLimits.max,
     );
@@ -98,7 +140,10 @@ class _PriceFilterSheetState extends State<_PriceFilterSheet> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final selected = PriceRange(min: _values.start, max: _values.end);
+    final selected = PriceRange(
+      min: _steps[_values.start.round()],
+      max: _steps[_values.end.round()],
+    );
 
     return SafeArea(
       child: Padding(
@@ -111,20 +156,20 @@ class _PriceFilterSheetState extends State<_PriceFilterSheet> {
             const SizedBox(height: 16),
             Center(
               child: Text(
-                '${Formatters.formatPrice(_values.start)}  -  '
-                    '${Formatters.formatPrice(_values.end)}'
-                    '${_values.end >= PriceLimits.max ? '+' : ''}',
+                '${Formatters.formatPrice(selected.min)}  -  '
+                    '${Formatters.formatPrice(selected.max)}'
+                    '${selected.max >= PriceLimits.max ? '+' : ''}',
                 style: AppTextStyle.productPriceLarge,
               ),
             ),
             RangeSlider(
               values: _values,
-              min: PriceLimits.min,
-              max: PriceLimits.max,
-              divisions: 200, // step = 500
+              min: 0,
+              max: _last.toDouble(),
+              divisions: _last,
               activeColor: AppColors.primary,
               inactiveColor: AppColors.border,
-              onChanged: (v) => setState(() => _values = v),
+              onChanged: _onSlide,
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -142,7 +187,7 @@ class _PriceFilterSheetState extends State<_PriceFilterSheet> {
                           : AppColors.textPrimary,
                     ),
                     onSelected: (_) => setState(
-                            () => _values = RangeValues(r.min, r.max)),
+                            () => _values = _toSlider(r.min, r.max)),
                   ),
               ],
             ),

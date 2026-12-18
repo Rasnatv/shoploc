@@ -13,8 +13,6 @@ import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
-/// Products under one subcategory (POST /subcategory/products).
-/// Creates its own [SubCategoryProductBloc].
 class SubCategoryProductsScreen extends StatelessWidget {
   final CategoryApiModel subCategory;
   final String? parentName;

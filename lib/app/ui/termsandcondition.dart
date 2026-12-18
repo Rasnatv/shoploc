@@ -13,7 +13,6 @@ import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
-/// Terms & Conditions loaded from GET /terms-and-conditions.
 class TermsConditionsScreen extends StatelessWidget {
   const TermsConditionsScreen({super.key});
 

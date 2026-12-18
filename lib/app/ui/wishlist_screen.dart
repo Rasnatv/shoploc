@@ -17,7 +17,7 @@ import '../widgets/network_image_with_fallback.dart';
 import '../router/app_router.dart';
 
 class WishlistScreen extends StatefulWidget {
-  /// Called by the "Discover Fashion" button (switch to the Home tab).
+
   final VoidCallback? onGoShopping;
   const WishlistScreen({super.key, this.onGoShopping});
 

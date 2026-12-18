@@ -48,8 +48,6 @@ class ConnectivityService {
     }
   }
 
-  /// While offline, quietly re-check every 5 seconds so the page
-  /// disappears by itself when the connection comes back.
   void _scheduleAutoRetry(bool online) {
     _retryTimer?.cancel();
     if (online) return;

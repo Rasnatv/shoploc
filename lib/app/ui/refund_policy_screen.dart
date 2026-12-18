@@ -13,7 +13,6 @@ import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
-/// Refund policy loaded from GET /refund-policy.
 class RefundPolicyScreen extends StatelessWidget {
   const RefundPolicyScreen({super.key});
 
@@ -322,11 +321,6 @@ class _RefundViewState extends State<_RefundView> {
     );
   }
 
-  /// Turns parsed blocks into widgets.
-  ///  - first section's highlight  -> blue info box
-  ///  - other highlights           -> amber warning box
-  ///  - bullets after a paragraph that mentions "steps" -> numbered steps
-  ///  - labelled bullets in the contact section        -> tappable contact rows
   List<Widget> _blocks(PolicySectionModel section,
       {required bool isFirst, required bool isContact}) {
     final out = <Widget>[];
