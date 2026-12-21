@@ -8,11 +8,16 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../data/models/homemodel.dart';
 
-/// Shared paginated grid used by the New Arrivals / Trending / Best Sellers
-/// screens. Needs a [ProductListBloc] above it in the widget tree.
 class ProductListBody extends StatefulWidget {
   final void Function(HomeProductModel product) onProductTap;
-  const ProductListBody({super.key, required this.onProductTap});
+
+  final bool showTag;
+
+  const ProductListBody({
+    super.key,
+    required this.onProductTap,
+    this.showTag = true,
+  });
 
   @override
   State<ProductListBody> createState() => _ProductListBodyState();
@@ -118,6 +123,7 @@ class _ProductListBodyState extends State<ProductListBody> {
                         final p = state.products[i];
                         return HomeProductCard(
                           product: p,
+                          showTag: widget.showTag,
                           onTap: () => widget.onProductTap(p),
                         );
                       },

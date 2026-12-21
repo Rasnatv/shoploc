@@ -17,8 +17,6 @@ class PaymentMethodSelector extends StatelessWidget {
         _tile(PaymentMethod.online, 'Online Payment',
             'UPI, Cards, Net Banking, Wallets',
             Icons.account_balance_wallet_outlined),
-
-
       ],
     );
   }

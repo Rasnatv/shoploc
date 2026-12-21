@@ -14,8 +14,6 @@ import '../widgets/empty_state_view.dart';
 import '../widgets/network_image_with_fallback.dart';
 import '../widgets/responsive.dart';
 
-/// Opened from the Home search bar:  context.push(AppRouter.search);
-/// Pass `extra: {'query': 'olive'}` to open it with a search already typed.
 class SearchScreen extends StatelessWidget {
   final String initialQuery;
   const SearchScreen({super.key, this.initialQuery = ''});

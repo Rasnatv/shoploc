@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -9,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_style.dart';
 import '../../data/models/paymentmodel.dart';
 import '../../data/models/statemodel.dart';
+import '../../widgets/responsive.dart';
 import 'payment_result_screen.dart';
 
 class PaymentWebViewScreen extends StatefulWidget {
@@ -40,11 +41,21 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     'thank',
   ];
 
-  static const Duration _pollGap = Duration(seconds: 3);
+  // ---- polling config ----
+  static const Duration _fastGap = Duration(seconds: 3); // UPI app involved
+  static const Duration _slowGap1 = Duration(seconds: 8); // first few polls
+  static const Duration _slowGap2 = Duration(seconds: 15); // after that
+  static const Duration _fastWindow = Duration(minutes: 3);
+  static const Duration _maxPollTime = Duration(minutes: 10);
 
   final PaymentProvider _provider = PaymentProvider();
   late final WebViewController _c;
+
   Timer? _poll;
+  final DateTime _startedAt = DateTime.now();
+  DateTime? _fastUntil;
+  int _pollCount = 0;
+
   bool _loading = true;
   bool _closed = false;
   bool _checking = false;
@@ -56,6 +67,23 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
   String? _lastError;
   String? _lastPayStatus;
   String? _lastOrderStatus;
+
+  // ---------------- responsive helpers ----------------
+
+  /// Scale factor for phone widths only (320-480), so tablets / desktop
+  /// don't get oversized paddings.
+  double get _scale =>
+      (Responsive.screenWidth.clamp(320.0, 480.0)).toDouble() / 390.0;
+
+  double _w(double v) => v * _scale;
+
+  /// Payment gateway pages are designed for phone widths, so on big screens
+  /// the page is kept in a centered column instead of stretching edge to edge.
+  double get _maxContentWidth => Responsive.value(
+    mobile: double.infinity,
+    tablet: 520.0,
+    desktop: 520.0,
+  );
 
   @override
   void initState() {
@@ -84,14 +112,45 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
       ))
       ..loadRequest(Uri.parse(widget.paymentUrl));
 
-    _poll = Timer.periodic(_pollGap, (_) => _checkNow());
+    _schedulePoll();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Polling: slow while the user is typing card details, fast only while a
+  // UPI app is open / just returned, stops after 10 minutes and in background.
+  // ---------------------------------------------------------------------------
+  Duration _nextGap() {
+    final fast = _fastUntil != null && DateTime.now().isBefore(_fastUntil!);
+    if (fast) return _fastGap;
+    return _pollCount < 3 ? _slowGap1 : _slowGap2;
+  }
+
+  void _schedulePoll() {
+    _poll?.cancel();
+    if (_closed || _finishing || !mounted) return;
+    if (DateTime.now().difference(_startedAt) > _maxPollTime) return;
+
+    _poll = Timer(_nextGap(), () async {
+      await _checkNow();
+      _pollCount++;
+      _schedulePoll();
+    });
+  }
+
+  void _boostPolling() {
+    _fastUntil = DateTime.now().add(_fastWindow);
+    _schedulePoll();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_closed) {
+    if (_closed) return;
+    if (state == AppLifecycleState.paused) {
+      _poll?.cancel(); // no polling while app is in background
+    } else if (state == AppLifecycleState.resumed) {
       if (_upiOpened && mounted) setState(() => _confirming = true);
       _checkNow();
+      _schedulePoll();
     }
   }
 
@@ -141,8 +200,8 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     }
 
     final lower = r.url.toLowerCase();
-    final isReturn = (_isOurSite(uri) && _leftOurSite) ||
-        _resultUrlHints.any(lower.contains);
+    final isReturn =
+        (_isOurSite(uri) && _leftOurSite) || _resultUrlHints.any(lower.contains);
     if (isReturn) {
       _finishPayment();
       return NavigationDecision.prevent;
@@ -151,11 +210,15 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     return NavigationDecision.navigate;
   }
 
-  /// Launch external UPI intent (same approach as the example screen).
+  /// Launch external UPI intent.
   Future<void> _launchExternalIntent(String url) async {
     _upiOpened = true;
+    _boostPolling(); // UPI app is opening -> poll faster for a while
     try {
-      if (Platform.isAndroid) {
+      // defaultTargetPlatform instead of dart:io Platform, which throws on
+      // Flutter web. (On web the browser reports its own OS, so kIsWeb is
+      // checked first.)
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         var data = url;
         String? package;
 
@@ -184,7 +247,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
       }
     } catch (e) {
       debugPrint('Error launching external intent: $e');
-      // Fallback to url_launcher
       try {
         final u = Uri.parse(url);
         if (await canLaunchUrl(u)) {
@@ -203,8 +265,8 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
 
   bool _handleStatus(PaymentStatusResponse? s) {
     if (s == null) return false;
-    _lastPayStatus = s.paymentStatus?.toString();
-    _lastOrderStatus = s.orderStatus?.toString();
+    _lastPayStatus = s.paymentStatus.toString();
+    _lastOrderStatus = s.orderStatus.toString();
 
     if (s.isPaid) {
       _showResult(PaymentResultType.success);
@@ -218,13 +280,13 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
   }
 
   Future<void> _checkNow() async {
-    if (_closed || _checking || !mounted) return;
+    if (_closed || _checking || _finishing || !mounted) return;
     _checking = true;
     try {
       final res = await _provider.paymentStatusProvider(widget.orderId);
-      final s = res.payload<PaymentStatusResponse>();
+      final s = res?.payload<PaymentStatusResponse>();
       debugPrint('SHOPLOC_PAY poll: payment_status="${s?.paymentStatus}" '
-          'order_status="${s?.orderStatus}" error="${res.errorText()}"');
+          'order_status="${s?.orderStatus}"');
       _handleStatus(s);
     } catch (_) {
     } finally {
@@ -235,6 +297,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
   Future<void> _finishPayment() async {
     if (_closed || _finishing || !mounted) return;
     _finishing = true;
+    _poll?.cancel(); // the loop below does its own checks
     setState(() {
       _confirming = true;
       _loading = false;
@@ -257,7 +320,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
   Future<bool> _checkOnce() async {
     try {
       final res = await _provider.paymentStatusProvider(widget.orderId);
-      return _handleStatus(res.payload<PaymentStatusResponse>());
+      return _handleStatus(res?.payload<PaymentStatusResponse>());
     } catch (_) {
       return false;
     }
@@ -270,7 +333,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     }
     return 'The payment was declined or not completed.';
   }
-
 
   Future<void> _showResult(PaymentResultType type, {String? reason}) async {
     if (_closed || !mounted) return;
@@ -293,7 +355,6 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     );
 
     nav.popUntil((route) => route.isFirst);
-
   }
 
   Future<void> _confirmExit() async {
@@ -321,7 +382,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     // Last check: maybe the user already paid
     try {
       final res = await _provider.paymentStatusProvider(widget.orderId);
-      if (_handleStatus(res.payload<PaymentStatusResponse>())) return;
+      if (_handleStatus(res?.payload<PaymentStatusResponse>())) return;
     } catch (_) {}
 
     _showResult(
@@ -338,31 +399,37 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
     return Positioned.fill(
       child: Container(
         color: AppColors.scaffoldBackground,
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(_w(24)),
         alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 20),
-            Text('Confirming your payment...',
-                style: AppTextStyle.labelLarge),
-            const SizedBox(height: 8),
-            Text('Please wait, do not close the app.',
-                style: AppTextStyle.caption),
-            const SizedBox(height: 24),
-            TextButton(
-              onPressed: _finishPayment,
-              child: const Text('Check my order status'),
-            ),
-            TextButton(
-              onPressed: () => setState(() {
-                _confirming = false;
-                _finishing = false;
-              }),
-              child: const Text('Back to payment page'),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              SizedBox(height: _w(20)),
+              Text('Confirming your payment...',
+                  textAlign: TextAlign.center,
+                  style: AppTextStyle.labelLarge),
+              SizedBox(height: _w(8)),
+              Text('Please wait, do not close the app.',
+                  textAlign: TextAlign.center, style: AppTextStyle.caption),
+              SizedBox(height: _w(24)),
+              TextButton(
+                onPressed: _finishPayment,
+                child: const Text('Check my order status'),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _confirming = false;
+                    _finishing = false;
+                  });
+                  _schedulePoll(); // resume polling on the payment page
+                },
+                child: const Text('Back to payment page'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -370,6 +437,9 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Refresh screen metrics (re-runs on rotation / window resize).
+    Responsive.init(context);
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -386,13 +456,22 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen>
           leading: IconButton(
               icon: const Icon(Icons.close_rounded), onPressed: _confirmExit),
         ),
-        body: Stack(
-          children: [
-            WebViewWidget(controller: _c),
-            if (_loading && !_confirming)
-              const Center(child: CircularProgressIndicator()),
-            if (_confirming) _confirmingView(),
-          ],
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _maxContentWidth),
+            // SizedBox.expand: the Stack fills the whole column height.
+            child: SizedBox.expand(
+              child: Stack(
+                children: [
+                  WebViewWidget(controller: _c),
+                  if (_loading && !_confirming)
+                    const Center(child: CircularProgressIndicator()),
+                  if (_confirming) _confirmingView(),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

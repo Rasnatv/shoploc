@@ -1,15 +1,13 @@
+
 double _toDouble(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
 int _toInt(dynamic v) =>
     int.tryParse(v?.toString() ?? '') ?? (double.tryParse(v?.toString() ?? '')?.round() ?? 0);
 String _toStr(dynamic v) => v?.toString() ?? '';
 
-/// One line of GET /cart  ->  data.items[]
-/// { cart_item_id, product_id, name, image, color_id, color_name, size,
-///   quantity, price, offer_price, item_total }
-///
-/// [price]      = regular price
-/// [offerPrice] = discounted price ("" / 0 when there is no offer)
 class CartItemModel {
+  /// Used when the API does not send "stock" (old responses): no limit.
+  static const int unlimitedStock = 999999;
+
   final int cartItemId;
   final int productId;
   final String name;
@@ -18,6 +16,7 @@ class CartItemModel {
   final String colorName;
   final String size;
   final int quantity;
+  final int stock; // available stock of this colour + size
   final double price;
   final double offerPrice;
   final double itemTotal;
@@ -31,6 +30,7 @@ class CartItemModel {
     required this.colorName,
     required this.size,
     required this.quantity,
+    this.stock = unlimitedStock,
     required this.price,
     required this.offerPrice,
     required this.itemTotal,
@@ -44,6 +44,20 @@ class CartItemModel {
   int get discountPercent =>
       hasOffer ? (((price - offerPrice) / price) * 100).round() : 0;
 
+  // ---------- stock helpers ----------
+
+  /// Item can not be bought at all (stock is 0).
+  bool get isOutOfStock => stock <= 0;
+
+  /// Quantity in cart is more than the available stock.
+  bool get exceedsStock => stock > 0 && quantity > stock;
+
+  /// Customer can not add one more piece (already at the stock limit).
+  bool get atMaxQuantity => quantity >= stock;
+
+  /// Only a few pieces left (for an "Only X left" label).
+  bool get isLowStock => stock > 0 && stock <= 5;
+
   /// New quantity with the line total recalculated (used for instant UI update).
   CartItemModel withQuantity(int q) => CartItemModel(
     cartItemId: cartItemId,
@@ -54,6 +68,7 @@ class CartItemModel {
     colorName: colorName,
     size: size,
     quantity: q,
+    stock: stock,
     price: price,
     offerPrice: offerPrice,
     itemTotal: unitPrice * q,
@@ -62,7 +77,7 @@ class CartItemModel {
   factory CartItemModel.fromJson(Map<String, dynamic> json) {
     final qty = _toInt(json['quantity']);
     final price = _toDouble(json['price']);
-    final offer = _toDouble(json['offer_price']);
+    final offer = _toDouble(json['offer_price']); // "" -> 0.0
     final unit = (offer > 0 && offer < price) ? offer : price;
     final total = json['item_total'] == null
         ? unit * qty
@@ -76,6 +91,9 @@ class CartItemModel {
       colorName: _toStr(json['color_name']),
       size: _toStr(json['size']),
       quantity: qty,
+      stock: json['stock'] == null
+          ? unlimitedStock
+          : _toInt(json['stock']),
       price: price,
       offerPrice: offer,
       itemTotal: total,
@@ -97,6 +115,11 @@ class CartResponse {
     required this.totalItems,
     required this.cartTotal,
   });
+
+  /// True if any line is out of stock or above the available stock
+  /// (use it to block checkout).
+  bool get hasStockIssue =>
+      items.any((i) => i.isOutOfStock || i.exceedsStock);
 
   factory CartResponse.fromJson(Map<String, dynamic> json) {
     final data = json['data'];

@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 double _toDouble(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
@@ -51,6 +52,11 @@ class ProductVariantModel {
     return v == null ? Colors.grey : Color(v);
   }
 
+  /// True for white / very light colors (e.g. #f3f4f7) so the UI can draw a border.
+  bool get isLight => color.computeLuminance() > 0.85;
+
+  bool get isFreeSize => size.toLowerCase().replaceAll(' ', '') == 'freesize';
+
   factory ProductVariantModel.fromJson(Map<String, dynamic> json) {
     final stock = _toInt(json['stock']);
     return ProductVariantModel(
@@ -60,7 +66,8 @@ class ProductVariantModel {
       colorCode: _toStr(json['color_code']),
       size: _toStr(json['size']),
       stock: stock,
-      inStock: json.containsKey('in_stock') ? _toBool(json['in_stock']) : stock > 0,
+      inStock:
+      json.containsKey('in_stock') ? _toBool(json['in_stock']) : stock > 0,
     );
   }
 }
@@ -70,12 +77,14 @@ class ProductColorOption {
   final String name;
   final Color color;
   final bool inStock;
+  final bool isLight;
 
   const ProductColorOption({
     required this.id,
     required this.name,
     required this.color,
     required this.inStock,
+    this.isLight = false,
   });
 }
 
@@ -113,9 +122,13 @@ class ProductDetailsModel {
   });
 
   bool get hasDiscount => originalPrice > price && price > 0;
-  int get discountPercent =>
-      hasDiscount ? (((originalPrice - price) / originalPrice) * 100).round() : 0;
+  int get discountPercent => hasDiscount
+      ? (((originalPrice - price) / originalPrice) * 100).round()
+      : 0;
   bool get freeShipping => shippingCharge <= 0;
+
+  bool get hasRating => rating > 0;
+  String get ratingText => rating.toStringAsFixed(1); // "4.00" -> "4.0"
 
   String? get tag {
     if (badge.isNotEmpty) return badge;
@@ -132,6 +145,14 @@ class ProductDetailsModel {
 
   bool get inStock => variants.any((v) => v.inStock);
 
+  /// Total remaining units across all variants.
+  int get totalStock => variants.fold(0, (s, v) => s + v.stock);
+
+  /// Show "Only X left" when stock is low (e.g. stock: 1 in this response).
+  bool get lowStock => inStock && totalStock > 0 && totalStock <= 5;
+
+  String? get thumbnail => images.isNotEmpty ? images.first.image : null;
+
   List<ProductColorOption> get colors {
     final seen = <int>{};
     final out = <ProductColorOption>[];
@@ -141,6 +162,7 @@ class ProductDetailsModel {
         id: v.colorId,
         name: v.colorName,
         color: v.color,
+        isLight: v.isLight,
         inStock: variants.any((x) => x.colorId == v.colorId && x.inStock),
       ));
     }
@@ -156,6 +178,12 @@ class ProductDetailsModel {
 
   List<ProductVariantModel> variantsForColor(int colorId) =>
       variants.where((v) => v.colorId == colorId).toList();
+
+  /// Unique sizes for a color (in API order).
+  List<ProductVariantModel> sizesForColor(int colorId) {
+    final seen = <String>{};
+    return variantsForColor(colorId).where((v) => seen.add(v.size)).toList();
+  }
 
   String? defaultSizeFor(int colorId) {
     final list = variantsForColor(colorId);
@@ -177,7 +205,7 @@ class ProductDetailsModel {
     return matched.isNotEmpty ? matched : images;
   }
 
-  // Lines like "Fit: Regular Fit" become specification rows;
+  // Lines like "Fit: Regular Fit (Free Size)" become specification rows;
   // everything else stays as the "About" text.
   static final RegExp _specLine =
   RegExp(r'^([A-Za-z][A-Za-z0-9 /&-]{1,28}):\s*(\S.*)$');
@@ -185,21 +213,28 @@ class ProductDetailsModel {
   List<String> get _lines =>
       description.split(RegExp(r'\r?\n')).map((l) => l.trim()).toList();
 
+  bool _isSpec(String l) {
+    final m = _specLine.firstMatch(l);
+    if (m == null) return false;
+    // Keys are short labels (max 4 words), not sentences.
+    return m.group(1)!.trim().split(RegExp(r'\s+')).length <= 4;
+  }
+
   List<MapEntry<String, String>> get specifications => [
     for (final l in _lines)
-      if (_specLine.hasMatch(l))
+      if (_isSpec(l))
         MapEntry(_specLine.firstMatch(l)!.group(1)!.trim(),
             _specLine.firstMatch(l)!.group(2)!.trim()),
   ];
 
-  String get aboutText => _lines
-      .where((l) => l.isNotEmpty && !_specLine.hasMatch(l))
-      .join('\n\n');
+  String get aboutText =>
+      _lines.where((l) => l.isNotEmpty && !_isSpec(l)).join('\n\n');
 
   factory ProductDetailsModel.fromJson(Map<String, dynamic> json) {
-    List<T> list<T>(dynamic raw, T Function(Map<String, dynamic>) f) => raw is List
-        ? raw.map((e) => f(Map<String, dynamic>.from(e as Map))).toList()
-        : <T>[];
+    List<T> list<T>(dynamic raw, T Function(Map<String, dynamic>) f) =>
+        raw is List
+            ? raw.map((e) => f(Map<String, dynamic>.from(e as Map))).toList()
+            : <T>[];
 
     return ProductDetailsModel(
       id: _toInt(json['id']),
@@ -214,7 +249,9 @@ class ProductDetailsModel {
       rating: _toDouble(json['rating']),
       categoryId: _toInt(json['category_id']),
       category: _toStr(json['category']),
-      images: list(json['images'], ProductImageModel.fromJson),
+      images: list(json['images'], ProductImageModel.fromJson)
+          .where((i) => i.image.isNotEmpty)
+          .toList(),
       variants: list(json['variants'], ProductVariantModel.fromJson),
     );
   }
@@ -223,11 +260,13 @@ class ProductDetailsModel {
 /// POST /products/details
 class ProductDetailsResponse {
   final bool success;
+  final int statusCode;
   final String message;
   final ProductDetailsModel? product;
 
   const ProductDetailsResponse({
     required this.success,
+    required this.statusCode,
     required this.message,
     required this.product,
   });
@@ -236,6 +275,7 @@ class ProductDetailsResponse {
     final data = json['data'];
     return ProductDetailsResponse(
       success: _toStr(json['status']) == '1',
+      statusCode: _toInt(json['status_code']),
       message: _toStr(json['message']),
       product: data is Map
           ? ProductDetailsModel.fromJson(Map<String, dynamic>.from(data))

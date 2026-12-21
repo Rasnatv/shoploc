@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -23,7 +24,7 @@ import '../bloc/whishlistbloc/wishlist_state.dart';
 import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
-import 'confirmorder.dart';
+import 'buynowtoconfirmorder.dart';
 
 class ProductDetailsScreen extends StatelessWidget {
   final int productId;
@@ -47,11 +48,14 @@ class _View extends StatefulWidget {
   State<_View> createState() => _ViewState();
 }
 
-class _ViewState extends State<_View> {
+class _ViewState extends State<_View> with WidgetsBindingObserver {
   /// At or above this width the page switches to a two-pane layout
   /// (gallery on the left, details on the right).
   static const double _wideBreakpoint = 700;
   static const double _wideMaxWidth = 1100;
+
+  /// Max time we wait for a refresh to finish before the spinner is dismissed.
+  static const Duration _refreshTimeout = Duration(seconds: 12);
 
   final PageController _imagePageController = PageController();
   int _activeImageIndex = 0;
@@ -60,6 +64,11 @@ class _ViewState extends State<_View> {
   int? _colorId;
   String? _size;
   int _quantity = 1;
+
+  /// Last successfully loaded product. While a refresh is running (or if a
+  /// refresh fails) we keep showing this instead of replacing the whole page
+  /// with a spinner / error view.
+  ProductDetailsModel? _lastProduct;
 
   // ---------- responsive helpers ----------
   double _scale = 1.0;
@@ -73,9 +82,56 @@ class _ViewState extends State<_View> {
       style.copyWith(fontSize: (style.fontSize ?? 14) * _scale);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _imagePageController.dispose();
     super.dispose();
+  }
+
+  /// Reload silently when the app comes back to the foreground, so the
+  /// price / stock never stays stale after the user switches apps or tabs.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _lastProduct != null) {
+      context.read<ProductDetailsBloc>().add(
+          LoadProductDetailsEvent(productId: widget.productId));
+    }
+  }
+
+  // ---------- refresh ----------
+  /// Reloads the product from the API. Used by pull-to-refresh and the
+  /// refresh button (wide / web / desktop).
+  Future<void> _refresh() async {
+    final bloc = context.read<ProductDetailsBloc>();
+    bloc.add(LoadProductDetailsEvent(productId: widget.productId));
+
+    // Wait until the bloc finishes. If it emits an identical state (bloc
+    // ignores equal states) the timeout dismisses the spinner.
+    final result = await bloc.stream
+        .firstWhere((s) =>
+    s is ProductDetailsLoadedState || s is ProductDetailsErrorState)
+        .timeout(_refreshTimeout, onTimeout: () => bloc.state);
+
+    if (!mounted) return;
+
+    if (result is ProductDetailsLoadedState) {
+      // Selections may point to a colour / size that no longer exists.
+      setState(() {
+        _colorId = null;
+        _size = null;
+        _quantity = 1;
+        _activeImageIndex = 0;
+      });
+      if (_imagePageController.hasClients) {
+        _imagePageController.jumpToPage(0);
+      }
+    }
   }
 
   // ---------- selection helpers ----------
@@ -124,6 +180,24 @@ class _ViewState extends State<_View> {
       ),
     ));
   }
+
+  // ---------- cart helpers ----------
+  bool _isAdding(CartState cs) => cs is CartLoadedState && cs.isAdding;
+
+  /// True when the currently selected colour + size of [p] is already a
+  /// line in the cart.
+  bool _inCart(CartState cs, ProductDetailsModel p) {
+    if (cs is! CartLoadedState) return false;
+    final v = _variant(p);
+    if (v == null) return false;
+    return cs.items.any((i) =>
+    i.productId == p.id &&
+        i.colorId == v.colorId &&
+        i.size.trim().toLowerCase() == v.size.trim().toLowerCase());
+  }
+
+  /// Opens the Cart tab.
+  void _goToCart() => context.go(AppRouter.homeTabFresh(AppRouter.tabCart));
 
   void _handleAddToCart(ProductDetailsModel p) {
     final v = _validate(p);
@@ -208,11 +282,26 @@ class _ViewState extends State<_View> {
   }
 
   Widget _buildBody() {
-    return BlocBuilder<ProductDetailsBloc, ProductDetailsState>(
+    return BlocConsumer<ProductDetailsBloc, ProductDetailsState>(
+      // A failed refresh keeps the old content on screen and just tells
+      // the user, instead of replacing the page with an error view.
+      listenWhen: (prev, cur) =>
+      cur is ProductDetailsErrorState && _lastProduct != null,
+      listener: (context, state) {
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        AppSnackbar.error((state as ProductDetailsErrorState).errorMessage);
+      },
       builder: (context, state) {
         if (state is ProductDetailsLoadedState) {
+          _lastProduct = state.product;
           return _buildLoaded(context, state.product);
         }
+
+        // Refreshing (loading) or refresh failed: keep showing old data.
+        if (_lastProduct != null) {
+          return _buildLoaded(context, _lastProduct!);
+        }
+
         if (state is ProductDetailsErrorState) {
           return _plainScaffold(_ErrorView(
             message: state.errorMessage,
@@ -281,9 +370,14 @@ class _ViewState extends State<_View> {
                 ),
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 24, 0),
-                  child: details,
+                child: RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: _refresh,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(12, 0, 24, 0),
+                    child: details,
+                  ),
                 ),
               ),
             ],
@@ -294,27 +388,35 @@ class _ViewState extends State<_View> {
       final topInset =
           MediaQuery.of(context).padding.top; // status bar / camera height
 
-      body = SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Image starts below the status bar / camera area (safe area)
-            Padding(
-              padding: EdgeInsets.only(top: topInset),
-              child: gallery,
-            ),
-            // Product details content box (overlaps the gallery slightly)
-            Container(
-              transform: Matrix4.translationValues(0, -_s(16), 0),
-              decoration: BoxDecoration(
-                color: AppColors.scaffoldBackground,
-                borderRadius:
-                BorderRadius.vertical(top: Radius.circular(_s(20))),
+      body = RefreshIndicator(
+        color: AppColors.primary,
+        // The image runs behind the app bar, so push the spinner below it.
+        edgeOffset: topInset + kToolbarHeight,
+        onRefresh: _refresh,
+        child: SingleChildScrollView(
+          // Needed so pull-to-refresh works even when content is short.
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Image starts below the status bar / camera area (safe area)
+              Padding(
+                padding: EdgeInsets.only(top: topInset),
+                child: gallery,
               ),
-              padding: EdgeInsets.fromLTRB(_s(20), _s(20), _s(20), 0),
-              child: details,
-            ),
-          ],
+              // Product details content box (overlaps the gallery slightly)
+              Container(
+                transform: Matrix4.translationValues(0, -_s(16), 0),
+                decoration: BoxDecoration(
+                  color: AppColors.scaffoldBackground,
+                  borderRadius:
+                  BorderRadius.vertical(top: Radius.circular(_s(20))),
+                ),
+                padding: EdgeInsets.fromLTRB(_s(20), _s(20), _s(20), 0),
+                child: details,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -325,7 +427,12 @@ class _ViewState extends State<_View> {
       extendBodyBehindAppBar: !isWide,
       appBar: _buildAppBar(context, product),
       body: body,
-      bottomNavigationBar: _buildBottomBar(product),
+      // Out of stock: show a disabled "Out of Stock" button instead of
+      // Add to Cart / Buy Now.
+      bottomNavigationBar:
+      (!product.inStock || (variant != null && !available))
+          ? _buildOutOfStockBar()
+          : _buildBottomBar(product),
     );
   }
 
@@ -352,6 +459,16 @@ class _ViewState extends State<_View> {
         ),
       ),
       actions: [
+        // Refresh button: mouse users on web / desktop can't pull down.
+        if (_isWide)
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh, color: AppColors.textPrimary),
+              onPressed: _refresh,
+            ),
+          ),
         Padding(
           padding: EdgeInsets.only(right: _s(30)),
           child: CircleAvatar(
@@ -493,8 +610,7 @@ class _ViewState extends State<_View> {
     backgroundColor: AppColors.surface.withValues(alpha: 0.9),
     child: IconButton(
       padding: EdgeInsets.zero,
-      icon: Icon(icon, size: 22,
-          color: AppColors.textPrimary),
+      icon: Icon(icon, size: 22, color: AppColors.textPrimary),
       onPressed: onTap,
     ),
   );
@@ -656,58 +772,49 @@ class _ViewState extends State<_View> {
           SizedBox(height: _s(20)),
         ],
 
-        // Quantity selector & stock status
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-
-            SizedBox(width: _s(8)),
-            // Flexible: pill shrinks instead of overflowing on narrow screens
-            Flexible(
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                    horizontal: _s(12), vertical: _s(6)),
-                decoration: BoxDecoration(
-                  color: available
-                      ? AppColors.successLight
-                      : AppColors.errorLight,
-                  borderRadius: BorderRadius.circular(_s(20)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      available
-                          ? Icons.check_circle
-                          : Icons.warning_amber_rounded,
-                      size: _s(14),
-                      color:
-                      available ? AppColors.success : AppColors.error,
-                    ),
-                    SizedBox(width: _s(4)),
-                    Flexible(
-                      child: Text(
-                        available ? 'In Stock ($stock left)' : 'Out of Stock',
-                        overflow: TextOverflow.ellipsis,
-                        style: _ts(AppTextStyle.caption.copyWith(
-                          color: available
-                              ? AppColors.success
-                              : AppColors.error,
-                          fontWeight: FontWeight.w700,
-                        )),
+        // Stock status: shown only when in stock.
+        // Out of stock is shown once, in the bottom bar.
+        if (available) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              SizedBox(width: _s(8)),
+              Flexible(
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: _s(12), vertical: _s(6)),
+                  decoration: BoxDecoration(
+                    color: AppColors.successLight,
+                    borderRadius: BorderRadius.circular(_s(20)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_circle,
+                          size: _s(14), color: AppColors.success),
+                      SizedBox(width: _s(4)),
+                      Flexible(
+                        child: Text(
+                          'In Stock ($stock left)',
+                          overflow: TextOverflow.ellipsis,
+                          style: _ts(AppTextStyle.caption.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w700,
+                          )),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        SizedBox(height: _s(16)),
+            ],
+          ),
+          SizedBox(height: _s(16)),
+        ],
         const Divider(),
         SizedBox(height: _s(16)),
 
-        // Delivery info
+        // Delivery info (from shipping_charge)
         Container(
           padding: EdgeInsets.all(_s(12)),
           decoration: BoxDecoration(
@@ -721,18 +828,9 @@ class _ViewState extends State<_View> {
                   color: AppColors.primary, size: _s(22)),
               SizedBox(width: _s(12)),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Doorstep Delivery',
-                        style: _ts(AppTextStyle.labelMedium)),
-                    Text(
-                      product.freeShipping
-                          ? 'Free delivery'
-                          : 'Delivery charge ${Formatters.formatPrice(product.shippingCharge)}',
-                      style: _ts(AppTextStyle.caption),
-                    ),
-                  ],
+                child: Text(
+                  'Delivery charge: ${Formatters.formatPrice(product.shippingCharge)}',
+                  style: _ts(AppTextStyle.labelMedium),
                 ),
               ),
             ],
@@ -793,6 +891,55 @@ class _ViewState extends State<_View> {
     );
   }
 
+  // ---------- bottom bar (out of stock) ----------
+  Widget _buildOutOfStockBar() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: _s(16), vertical: _s(12)),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.borderLight)),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.shadowMedium,
+            blurRadius: 10,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints:
+            BoxConstraints(maxWidth: _isWide ? 520 : double.infinity),
+            child: SizedBox(
+              width: double.infinity,
+              height: _s(50),
+              child: ElevatedButton.icon(
+                onPressed: null, // disabled
+                icon: Icon(Icons.remove_shopping_cart_outlined,
+                    size: _s(20)),
+                label: Text(
+                  'Out of Stock',
+                  style: _ts(AppTextStyle.labelLarge
+                      .copyWith(fontWeight: FontWeight.w700)),
+                ),
+                style: ElevatedButton.styleFrom(
+                  disabledBackgroundColor: AppColors.errorLight,
+                  disabledForegroundColor: AppColors.error,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(_s(12)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---------- bottom bar ----------
   Widget _buildBottomBar(ProductDetailsModel product) {
     return Container(
@@ -817,19 +964,30 @@ class _ViewState extends State<_View> {
             BoxConstraints(maxWidth: _isWide ? 520 : double.infinity),
             child: Row(
               children: [
-                // Add to Cart
+                // Add to Cart  ->  becomes "Go to Cart" once this exact
+                // variant (colour + size) is already in the cart.
                 Expanded(
                   child: BlocBuilder<CartBloc, CartState>(
                     buildWhen: (a, b) =>
-                    (a is CartLoadedState && a.isAdding) !=
-                        (b is CartLoadedState && b.isAdding),
-                    builder: (context, cs) => CustomButton(
-                      text: 'Add to Cart',
-                      type: ButtonType.outlined,
-                      icon: Icons.shopping_bag_outlined,
-                      isLoading: cs is CartLoadedState && cs.isAdding,
-                      onPressed: () => _handleAddToCart(product),
-                    ),
+                    _isAdding(a) != _isAdding(b) ||
+                        _inCart(a, product) != _inCart(b, product),
+                    builder: (context, cs) {
+                      if (_inCart(cs, product)) {
+                        return CustomButton(
+                          text: 'Go to Cart',
+                          type: ButtonType.outlined,
+                          icon: Icons.shopping_cart_checkout_rounded,
+                          onPressed: _goToCart,
+                        );
+                      }
+                      return CustomButton(
+                        text: 'Add to Cart',
+                        type: ButtonType.outlined,
+                        icon: Icons.shopping_bag_outlined,
+                        isLoading: _isAdding(cs),
+                        onPressed: () => _handleAddToCart(product),
+                      );
+                    },
                   ),
                 ),
                 SizedBox(width: _s(12)),

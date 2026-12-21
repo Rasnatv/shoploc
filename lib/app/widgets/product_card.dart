@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/whishlistbloc/wishlist_bloc.dart';
@@ -12,13 +11,19 @@ import 'appsnackbar.dart';
 import 'network_image_with_fallback.dart';
 import 'responsive.dart';
 
-/// Product card built for [HomeProductModel] (API data).
-/// Has a wishlist heart (top-right) that talks to the global [WishlistBloc].
 class HomeProductCard extends StatelessWidget {
   final HomeProductModel product;
   final VoidCallback onTap;
 
-  const HomeProductCard({super.key, required this.product, required this.onTap});
+  /// false -> hides the top-left badge (Best Seller / Hot Trend / Featured)
+  final bool showTag;
+
+  const HomeProductCard({
+    super.key,
+    required this.product,
+    required this.onTap,
+    this.showTag = true,
+  });
 
   String? get _tag {
     if (product.badge.isNotEmpty) return product.badge;
@@ -38,7 +43,7 @@ class HomeProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tag = _tag;
+    final tag = showTag ? _tag : null;
     return GestureDetector(
       onTap: onTap,
       child: Container(

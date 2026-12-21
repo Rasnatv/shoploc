@@ -39,6 +39,7 @@ class CustomButton extends StatelessWidget {
       child = SizedBox(
         height: 20,
         width: 20,
+
         child: CircularProgressIndicator(
           strokeWidth: 2.2,
           valueColor: AlwaysStoppedAnimation<Color>(

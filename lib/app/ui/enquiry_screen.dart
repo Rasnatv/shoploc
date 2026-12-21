@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../bloc/enquiry/enquiry_bloc.dart';
 import '../bloc/enquiry/enquiry_event.dart';
@@ -9,7 +10,9 @@ import '../bloc/enquiry/enquiry_state.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
 import '../core/utils/object_factory.dart';
+import '../core/utils/validator.dart';
 import '../data/models/enquirymodel.dart';
+import '../router/app_router.dart';
 import '../widgets/appsnackbar.dart';
 import '../widgets/responsive.dart';
 
@@ -64,9 +67,17 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
     super.initState();
     // Logged-in users do not have to type their details again
     if (_loggedIn) {
-      _nameController.text = ObjectFactory().prefs.getUserName() ?? '';
+      _nameController.text = _sanitizeName(
+        ObjectFactory().prefs.getUserName() ?? '',
+      );
       _emailController.text = ObjectFactory().prefs.getUserEmail() ?? '';
     }
+  }
+
+  /// Input formatters don't run on programmatically set text, so strip any
+  /// characters a name must not contain (digits, symbols) from the saved name.
+  String _sanitizeName(String value) {
+    return value.replaceAll(RegExp(r"[^A-Za-z .'\-]"), '').trim();
   }
 
   @override
@@ -101,85 +112,101 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
       _nameController.clear();
       _emailController.clear();
     }
+    // clear leftover validation errors after a successful submit
+    _formKey.currentState?.reset();
+  }
+
+  /// Opens the Profile tab of the main bottom navigation.
+  void _goToProfile() {
+    if (!mounted) return;
+    context.go(AppRouter.homeTabFresh(AppRouter.tabProfile));
   }
 
   void _showSuccessDialog(String message) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        contentPadding: EdgeInsets.fromLTRB(_w(24), _w(24), _w(24), _w(16)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: _w(60),
-                height: _w(60),
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE8F5E9),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_circle_rounded,
-                  color: const Color(0xFF2E7D32),
-                  size: _w(38),
-                ),
-              ),
-              SizedBox(height: _w(16)),
-              Text(
-                'Enquiry Submitted!',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.playfairDisplay(
-                  textStyle: TextStyle(
-                    fontFamily: AppTextStyle.headingFont,
-                    fontSize: Responsive.sp(20),
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+      barrierDismissible: false, // OK is the only way out -> always navigates
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          contentPadding: EdgeInsets.fromLTRB(_w(24), _w(24), _w(24), _w(16)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: _w(60),
+                  height: _w(60),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE8F5E9),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    color: const Color(0xFF2E7D32),
+                    size: _w(38),
                   ),
                 ),
-              ),
-              SizedBox(height: _w(8)),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  textStyle: TextStyle(
-                    fontFamily: AppTextStyle.bodyFont,
-                    fontSize: Responsive.sp(13),
-                    color: AppColors.textSecondary,
-                    height: 1.4,
+                SizedBox(height: _w(16)),
+                Text(
+                  'Enquiry Submitted!',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.playfairDisplay(
+                    textStyle: TextStyle(
+                      fontFamily: AppTextStyle.headingFont,
+                      fontSize: Responsive.sp(20),
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                SizedBox(height: _w(8)),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    textStyle: TextStyle(
+                      fontFamily: AppTextStyle.bodyFont,
+                      fontSize: Responsive.sp(13),
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _cardBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+          actions: [
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _cardBlue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-              ),
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                'OK',
-                style: GoogleFonts.plusJakartaSans(
-                  textStyle: TextStyle(
-                    fontFamily: AppTextStyle.bodyFont,
-                    fontWeight: FontWeight.w700,
-                    fontSize: Responsive.sp(14),
+                onPressed: () {
+                  Navigator.pop(ctx); // close the dialog
+                  _goToProfile(); // then open the Profile screen
+                },
+                child: Text(
+                  'OK',
+                  style: GoogleFonts.plusJakartaSans(
+                    textStyle: TextStyle(
+                      fontFamily: AppTextStyle.bodyFont,
+                      fontWeight: FontWeight.w700,
+                      fontSize: Responsive.sp(14),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -217,6 +244,7 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
             systemOverlayStyle: SystemUiOverlayStyle.dark,
             titleSpacing: 16,
             title: Text(
+
               'Enquiry & Support',
               style: AppTextStyle.appBarTitle,
             ),
@@ -377,19 +405,20 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
             ),
             SizedBox(height: _w(20)),
 
-            // Full Name
+            // Full Name (letters only: digits can't be typed or pasted)
             _buildFieldLabel('Full Name'),
             SizedBox(height: _w(6)),
             TextFormField(
               controller: _nameController,
+              keyboardType: TextInputType.name,
+              textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.next,
               style: _inputTextStyle(),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your full name';
-                }
-                return null;
-              },
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r"[A-Za-z .'\-]")),
+                LengthLimitingTextInputFormatter(50),
+              ],
+              validator: (val) => DValidator.validateName('Full name', val),
               decoration: _buildInputDecoration('Enter your full name'),
             ),
             SizedBox(height: _w(16)),
@@ -402,16 +431,12 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
               style: _inputTextStyle(),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your email address';
-                }
-                if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                    .hasMatch(val.trim())) {
-                  return 'Please enter a valid email address';
-                }
-                return null;
-              },
+              inputFormatters: [
+                // emails never contain spaces
+                FilteringTextInputFormatter.deny(RegExp(r'\s')),
+                LengthLimitingTextInputFormatter(100),
+              ],
+              validator: DValidator.validateEmail,
               decoration: _buildInputDecoration('Enter your email address'),
             ),
             SizedBox(height: _w(16)),
@@ -423,12 +448,9 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
               controller: _subjectController,
               textInputAction: TextInputAction.next,
               style: _inputTextStyle(),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Please enter a subject';
-                }
-                return null;
-              },
+              inputFormatters: [LengthLimitingTextInputFormatter(100)],
+              validator: (val) =>
+                  DValidator.validateEmptyText('Subject', val),
               decoration: _buildInputDecoration('What is this regarding?'),
             ),
             SizedBox(height: _w(16)),
@@ -441,12 +463,9 @@ class _EnquiryScreenState extends State<EnquiryScreen> {
               minLines: 4,
               maxLines: 6,
               style: _inputTextStyle(),
-              validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'Please enter your message';
-                }
-                return null;
-              },
+              inputFormatters: [LengthLimitingTextInputFormatter(1000)],
+              validator: (val) =>
+                  DValidator.validateEmptyText('Message', val),
               decoration: _buildInputDecoration('Type your message here...'),
             ),
             SizedBox(height: _w(24)),

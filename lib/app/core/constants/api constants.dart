@@ -100,6 +100,18 @@ class ApiConstants {
   static const String orderPlace = '/order/place';
   static const String paymentStatus = '/order/payment-status';
   static const String payLink = '/order/pay-link';
+  static const String orderCancel = '/order/cancel';
+  // All products
+  static const String allProducts = '/products';
+  static const String productsFilter = '/products/filter';
+  static const String productsSort = '/products/sort';
+  static const String cartCount = '/cart/count';
+  // Profile
+// POST /profile/update   body: {"name": "..."}
+  static const String profileUpdate = '/profile/update';
+  // Account
+  // DELETE /account/delete   body: {"reason": "..."}
+  static const String accountDelete = '/account/delete';
 
 
 

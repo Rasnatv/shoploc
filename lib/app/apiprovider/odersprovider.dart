@@ -1,3 +1,4 @@
+
 import 'package:dio/dio.dart';
 import '../core/error/api_error handler.dart';
 import '../core/utils/object_factory.dart';
@@ -17,6 +18,30 @@ class OrderProvider {
       return StateModel.error("Unexpected response: ${r.statusCode}");
     } on DioException catch (e) {
       return DioErrorHandler.handle<OrdersResponse>(e);
+    } catch (_) {
+      return StateModel.error("Something went wrong. Please try again.");
+    }
+  }
+
+  /// POST /order/cancel   body: {"order_id": 175, "reason": "Ordered by mistake"}
+  Future<StateModel<OrderCancelResponse>?> cancelOrderProvider({
+    required int orderId,
+    required String reason,
+  }) async {
+    try {
+      final r = await ObjectFactory()
+          .apiClient
+          .cancelOrder(orderId: orderId, reason: reason);
+      if (_ok(r)) {
+        final res =
+        OrderCancelResponse.fromJson(Map<String, dynamic>.from(r.data));
+        if (res.success) return StateModel.success(res);
+        return StateModel.error(
+            res.message.isEmpty ? 'Could not cancel the order.' : res.message);
+      }
+      return StateModel.error("Unexpected response: ${r.statusCode}");
+    } on DioException catch (e) {
+      return DioErrorHandler.handle<OrderCancelResponse>(e);
     } catch (_) {
       return StateModel.error("Something went wrong. Please try again.");
     }

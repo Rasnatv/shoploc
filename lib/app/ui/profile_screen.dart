@@ -6,7 +6,21 @@ import 'package:go_router/go_router.dart';
 import 'package:shoploc/app/core/utils/object_factory.dart';
 import 'package:shoploc/app/widgets/appsnackbar.dart';
 import 'package:shoploc/app/widgets/responsive.dart';
+import '../bloc/addressbloc/address_bloc.dart';
+import '../bloc/addressbloc/address_event.dart';
 import '../bloc/authbloc/auth_bloc.dart';
+import '../bloc/checkout/checkout_bloc.dart';
+import '../bloc/checkout/checkout_event.dart';
+import '../bloc/counter/counter_bloc.dart';
+import '../bloc/counter/counter_event.dart';
+import '../bloc/deleteaccount/deleteaccount_bloc.dart';
+import '../bloc/deleteaccount/deleteaccount_event.dart';
+import '../bloc/deleteaccount/deleteaccount_state.dart';
+import '../bloc/profile/profile_bloc.dart';
+import '../bloc/profile/profile_event.dart';
+import '../bloc/profile/profile_state.dart';
+import '../data/models/deleteaccountmodel.dart';
+import '../data/models/profilemodel.dart';
 import '../bloc/cartbloc/cart_bloc.dart';
 import '../bloc/cartbloc/cart_event.dart';
 import '../bloc/whishlistbloc/wishlist_bloc.dart';
@@ -31,8 +45,18 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const String _otherReason = 'Other';
+  static const List<String> _deleteReasons = [
+    'I no longer want to use this application.',
+    'I have privacy concerns.',
+    'I am using a different account.',
+    _otherReason,
+  ];
+
   final _prefs = ObjectFactory().prefs;
   bool _loggingOut = false;
+  final ProfileBloc _profileBloc = ProfileBloc();
+  final DeleteAccountBloc _deleteBloc = DeleteAccountBloc();
 
   bool get _isLoggedIn => _prefs.isLoggedIn() == true;
 
@@ -46,6 +70,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void dispose() {
     ObjectFactory().apiClient.sessionExpired.removeListener(_onSessionChanged);
+    _profileBloc.close();
+    _deleteBloc.close();
     super.dispose();
   }
 
@@ -59,6 +85,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'fromOnboarding': false,
     });
     if (mounted) setState(() {});
+  }
+
+  /// Clears the local state of every bloc that holds user data.
+  void _resetUserBlocs() {
+    context.read<WishlistBloc>().add(const ResetWishlistEvent());
+    context.read<CartBloc>().add(const ResetCartEvent());
+    context.read<CountBloc>().add(const ResetCountsEvent());
+    context.read<AddressBloc>().add(const ResetAddressEvent());
+    context.read<CheckoutBloc>().add(const ResetCheckoutEvent());
   }
 
   Future<void> _logout() async {
@@ -78,6 +113,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!mounted) return;
     AppSnackbar.success('Logged out successfully');
+  }
+
+  void _editName(String current) {
+    final controller = TextEditingController(text: current);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('Edit name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          decoration: const InputDecoration(hintText: 'Your name'),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = controller.text.trim();
+              if (name.isEmpty) return;
+              Navigator.pop(ctx);
+              if (name == current) return; // nothing changed
+              _profileBloc.add(
+                  UpdateProfileEvent(request: UpdateProfileRequest(name: name)));
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _confirmSignOut() {
@@ -144,16 +217,170 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // ---------------------------------------------------------------------
+  // DELETE ACCOUNT
+  // ---------------------------------------------------------------------
+  Future<void> _confirmDeleteAccount() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        String selected = _deleteReasons.first;
+        final otherController = TextEditingController();
+
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            final isOther = selected == _otherReason;
+
+            return AlertDialog(
+              backgroundColor: AppColors.surface,
+              surfaceTintColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20)),
+              icon: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.error.withAlpha(25),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.delete_forever_rounded,
+                    color: AppColors.error, size: 26),
+              ),
+              title: const Text('Delete account?', textAlign: TextAlign.center),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'This will permanently delete your account and you will '
+                          'be signed out. This cannot be undone.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Why are you leaving?',
+                        style: AppTextStyle.labelMedium),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _deleteReasons.map((r) {
+                        return ChoiceChip(
+                          label: Text(r),
+                          selected: selected == r,
+                          selectedColor: AppColors.error.withAlpha(30),
+                          onSelected: (_) => setLocal(() => selected = r),
+                        );
+                      }).toList(),
+                    ),
+                    if (isOther) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: otherController,
+                        maxLength: 200,
+                        maxLines: 3,
+                        minLines: 2,
+                        textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => setLocal(() {}),
+                        decoration: const InputDecoration(
+                          hintText: 'Tell us your reason',
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              actions: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.textSecondary,
+                          side: const BorderSide(color: AppColors.borderLight),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.error,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12)),
+                        ),
+                        onPressed: (isOther &&
+                            otherController.text.trim().isEmpty)
+                            ? null
+                            : () {
+                          final text = isOther
+                              ? otherController.text.trim()
+                              : selected;
+                          Navigator.pop(ctx, text);
+                        },
+                        child: const Text('Delete',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (reason == null || reason.isEmpty || !mounted) return;
+    _deleteBloc.add(DeleteAccountRequestedEvent(
+        request: DeleteAccountRequest(reason: reason)));
+  }
+
   @override
   Widget build(BuildContext context) {
     // Login can finish on ANY screen (Cart / Wishlist guest view, product
     // page ...). This tab stays alive inside the IndexedStack and reads the
     // login flag from prefs, so without this it kept the old "Sign in" card.
-    return BlocListener<AuthBloc, AuthState>(
-      listenWhen: (prev, cur) => cur is AuthenticatedState,
-      listener: (context, state) {
-        if (mounted) setState(() {});
-      },
+    return MultiBlocListener(
+      listeners: [
+        BlocListener<ProfileBloc, ProfileState>(
+          bloc: _profileBloc,
+          listener: (context, state) {
+            if (state is ProfileUpdatedState) {
+              AppSnackbar.success(state.message);
+              if (mounted) setState(() {}); // re-reads the new name from prefs
+            } else if (state is ProfileErrorState) {
+              AppSnackbar.error(state.errorMessage);
+            }
+          },
+        ),
+        BlocListener<DeleteAccountBloc, DeleteAccountState>(
+          bloc: _deleteBloc,
+          listener: (context, state) {
+            if (state is DeleteAccountSuccessState) {
+              _resetUserBlocs();
+              AppSnackbar.success(state.message);
+              if (mounted) setState(() {}); // session cleared -> guest card
+            } else if (state is DeleteAccountFailureState) {
+              AppSnackbar.error(state.errorMessage);
+            }
+          },
+        ),
+        BlocListener<AuthBloc, AuthState>(
+          listenWhen: (prev, cur) => cur is AuthenticatedState,
+          listener: (context, state) {
+            if (mounted) setState(() {});
+          },
+        ),
+      ],
       child: _buildContent(context),
     );
   }
@@ -198,7 +425,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     icon: Icons.receipt_long_outlined,
                     title: 'My orders',
                     subtitle: 'Track, view and reorder past purchases',
-                    onTap: () => _push(AppRouter.orders),),
+                    onTap: () => _push(AppRouter.orders),
+                  ),
                   _buildTile(
                     icon: Icons.location_on_outlined,
                     title: 'Delivery addresses',
@@ -210,13 +438,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     title: 'My wishlist',
                     subtitle: 'Pieces you have saved',
                     onTap: () => _push(AppRouter.wishlist),
-                    // onTap: widget.onNavigateToWishlist ?? () {},
                   ),
                   _buildTile(
                     icon: Icons.notifications_none_rounded,
                     title: 'Notifications',
                     subtitle: 'Order updates and offers',
-                    onTap: () {},
+                    onTap: () => _push(AppRouter.notifications),
                   ),
                 ],
               ),
@@ -297,6 +524,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
+
+                SizedBox(height: Responsive.sp(12)),
+
+                // ---- Delete account ----
+                BlocBuilder<DeleteAccountBloc, DeleteAccountState>(
+                  bloc: _deleteBloc,
+                  builder: (context, state) {
+                    final deleting = state is DeleteAccountLoadingState;
+                    return SizedBox(
+                      width: double.infinity,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.error,
+                          padding:
+                          EdgeInsets.symmetric(vertical: Responsive.sp(12)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: deleting ? null : _confirmDeleteAccount,
+                        icon: deleting
+                            ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                            : const Icon(Icons.delete_outline_rounded,
+                            size: 20),
+                        label: Text(
+                          deleting ? 'Deleting account...' : 'Delete account',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ],
             ],
           ),
@@ -374,6 +636,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                 ),
               ),
+              if (isLoggedIn)
+                BlocBuilder<ProfileBloc, ProfileState>(
+                  bloc: _profileBloc,
+                  builder: (context, state) {
+                    if (state is ProfileUpdatingState) {
+                      return const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      );
+                    }
+                    return IconButton(
+                      tooltip: 'Edit name',
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      color: AppColors.primary,
+                      onPressed: () => _editName(name),
+                    );
+                  },
+                ),
             ],
           ),
           if (!isLoggedIn) ...[

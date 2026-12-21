@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -76,15 +77,17 @@ class PaymentFlowListener extends StatelessWidget {
 
   Future<void> _onState(BuildContext context, PaymentState s) async {
     if (s is PaymentRedirectState) {
-      final userLeft = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(
+      // The web view screen shows its own result screen (success / failed /
+      // cancelled / pending) and then pops back to the first route.
+      // So there is NOTHING more to verify here -> no extra status calls.
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
           builder: (_) => PaymentWebViewScreen(
               paymentUrl: s.paymentUrl, orderId: s.orderId),
         ),
       );
-      // back from the payment page (auto or manual) -> ask the server
-      if (bloc.isClosed) return;
-      bloc.add(VerifyPaymentEvent(s.orderId, userLeft: userLeft ?? false));
+      // Bloc may already be closed (checkout screen was popped).
+      if (!bloc.isClosed) bloc.add(const ResetPaymentEvent());
     } else if (s is PaymentSuccessState) {
       AppSnackbar.success(s.isCod ? 'Order placed successfully.' : s.message);
       _openOrders(context);
@@ -97,7 +100,6 @@ class PaymentFlowListener extends StatelessWidget {
         onPrimary: () => bloc.add(RetryPaymentEvent(s.orderId)),
       );
     } else if (s is PaymentPendingState && s.userLeft) {
-      // customer closed the payment page and nothing was paid
       await _dialog(
         context,
         title: 'Payment not completed',
@@ -163,4 +165,3 @@ class PaymentFlowListener extends StatelessWidget {
     );
   }
 }
-

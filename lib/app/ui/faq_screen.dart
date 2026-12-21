@@ -64,13 +64,13 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Orders',
       question: 'Can I cancel or modify my order?',
       answer:
-      'All orders are final once placed and cannot be cancelled or modified by customers. If you believe there is an urgent issue with your order, please call our customer care immediately at +91 88487 48469 or email razicdeli@gmail.com. Our team will review the situation and assist where possible, but we cannot guarantee changes once an order is confirmed.',
+      'You can contact us to cancel your order before it is shipped. Please call us at +91 8848 748 469 or email razicdeli@gmail.com with your Order ID as soon as possible. Once an order has been shipped, it can no longer be cancelled or modified.',
     ),
     FaqItem(
       category: 'Orders',
       question: 'How do I track my order?',
       answer:
-      'Once your order is dispatched, you\'ll receive an email with a tracking number. You can also check the status anytime under My Account → My Orders.',
+      'You can track your order anytime by going to My Account → My Orders and viewing your order status.',
     ),
     FaqItem(
       category: 'Orders',
@@ -90,19 +90,13 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Shipping',
       question: 'How long does delivery take?',
       answer:
-      'Standard delivery takes 5–7 business days. Remote areas may take an additional 2–3 days. Exact estimated delivery dates are shown at checkout based on your pin code.',
+      'Standard delivery takes 5–7 business days. Remote areas may take an additional 2–3 days. ',
     ),
     FaqItem(
       category: 'Shipping',
       question: 'How much does shipping cost?',
       answer:
-      'Shipping charges are calculated at checkout based on your delivery location and order size. The exact shipping fee will be shown before you confirm your payment.',
-    ),
-    FaqItem(
-      category: 'Shipping',
-      question: 'Do you ship across India?',
-      answer:
-      'Yes, we ship to all serviceable pin codes across India. Enter your pin code at checkout to confirm delivery availability to your area.',
+      'Shipping charges are set per product. Each products shipping charge is added to your cart and shown at checkout before you confirm your payment. The shipping charge is applied once per product, regardless of the quantity you buy.',
     ),
     FaqItem(
       category: 'Shipping',
@@ -116,7 +110,7 @@ class _FaqScreenState extends State<FaqScreen> {
       category: 'Payment',
       question: 'What payment methods do you accept?',
       answer:
-      'We accept UPI (GPay, PhonePe, Paytm, BHIM), Credit Cards, Debit Cards, Net Banking, and Wallets. All payments are processed securely through Razorpay.',
+      ' We accept online payments only — UPI, Credit Cards, Debit Cards, Net Banking, and Wallets. All payments are processed securely through Omniware.',
     ),
     FaqItem(
       category: 'Payment',
@@ -133,8 +127,7 @@ class _FaqScreenState extends State<FaqScreen> {
     FaqItem(
       category: 'Payment',
       question: 'My payment failed but money was deducted. What should I do?',
-      answer:
-      'If your payment was deducted but your order was not confirmed, the amount will be automatically reversed to your original payment method within 5–7 business days by Razorpay. If it isn\'t reversed after 7 days, contact us at razicdeli@gmail.com with your transaction reference number and we\'ll follow up with Razorpay.',
+      answer:'If your payment was deducted but your order was not confirmed, the amount is usually reversed to your original payment method within 5–7 business days. If it isn\'t reversed after 7 days, contact us at razicdeli@gmail.com with your transaction reference number and we\'ll follow up.',
     ),
     FaqItem(
       category: 'Payment',
@@ -150,18 +143,7 @@ class _FaqScreenState extends State<FaqScreen> {
       answer:
       'You can browse freely without an account, but you\'ll need to register to place an order. An account lets you track orders, manage your wishlist, and save delivery addresses.',
     ),
-    FaqItem(
-      category: 'Account',
-      question: 'How do I reset my password?',
-      answer:
-      'Click "Forgot password" on the login page and enter your registered email. You\'ll receive a reset link within a few minutes. Check your spam folder if you don\'t see it.',
-    ),
-    FaqItem(
-      category: 'Account',
-      question: 'How do I update my address or phone number?',
-      answer:
-      'Go to My Account → My Profile to update your personal details, saved addresses, and contact information at any time.',
-    ),
+
   ];
 
   @override

@@ -232,7 +232,8 @@ class _SplashScreenState extends State<SplashScreen>
                               ),
                             ),
                             child: Image.asset(
-                              'assets/images/shoploc_logo.png',
+                              'assets/images/SHOPPNG.png',
+                              //'assets/images/shoploc_logo.png',
                               height: 95,
                               fit: BoxFit.contain,
                               semanticLabel: 'Shoploc Official Logo',

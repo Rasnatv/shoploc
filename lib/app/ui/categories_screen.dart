@@ -13,11 +13,9 @@ import '../widgets/responsive.dart';
 import 'package:go_router/go_router.dart';
 import '../router/app_router.dart';
 
-enum CategoryViewLayout { splitRail, visualGrid }
-
 /// Creates its own [CategoryBloc], so nothing needs registering in main.dart.
 class CategoriesScreen extends StatelessWidget {
-  /// When opened from Home, the tapped category is pre-selected in Rail View.
+  /// When opened from Home, the tapped category is pre-selected.
   final CategoryApiModel? initialCategory;
 
   const CategoriesScreen({super.key, this.initialCategory});
@@ -44,7 +42,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
   static const Color _neutralBg = Color(0xFFF3F3F3);
   static const Color _neutralBorder = Color(0xFFE2E2E2);
 
-  CategoryViewLayout _layout = CategoryViewLayout.splitRail;
   bool _initialApplied = false;
   final TextEditingController _searchController = TextEditingController();
   bool _isSearchActive = false;
@@ -58,9 +55,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
 
   // ---------------- RESPONSIVE HELPERS ----------------
 
-  /// Scale factor for phone widths only (320-480). Responsive.w() keeps
-  /// growing on tablets, which would make circles/paddings huge, so sizes
-  /// use this capped factor and tablets get explicit values instead.
+  /// Scale factor for phone widths only (320-480).
   double get _scale =>
       (Responsive.screenWidth.clamp(320.0, 480.0)).toDouble() / 390.0;
 
@@ -103,16 +98,8 @@ class _CategoriesViewState extends State<_CategoriesView> {
     desktop: 220.0,
   );
 
-  int get _visualGridColumns => Responsive.value(
-    mobile: 2,
-    tablet: 3,
-    desktop: 4,
-  );
-
   // ---- Navigation hook ----
   /// Open the product list for a subcategory (POST /subcategory/products).
-  /// The API only works per subcategory. If a parent has exactly one
-  /// subcategory it opens that one directly; otherwise a hint is shown.
   void _openCategory(CategoryApiModel category, [CategoryApiModel? sub]) {
     sub ??= category.children.length == 1 ? category.children.first : null;
 
@@ -139,8 +126,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
   String _subCountLabel(int count) =>
       '$count ${count == 1 ? 'Subcategory' : 'Subcategories'}';
 
-  /// Neutral hint line built from the data, so it suits every category
-  /// (Fashion, Toys, Electronics, Groceries...).
+  /// Neutral hint line built from the data.
   String _subHint(CategoryApiModel cat) {
     if (cat.children.isEmpty) return 'Explore collection';
     return cat.children.take(3).map((c) => c.name).join(' • ');
@@ -153,8 +139,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
     child: Icon(icon, color: Colors.grey.shade500, size: _w(24)),
   );
 
-  /// [fit] cover = fills the box; [alignment] topCenter keeps the head/face
-  /// visible when a portrait photo is cropped into a circle or banner.
   Widget _img(
       String url, {
         IconData icon = Icons.category_outlined,
@@ -175,8 +159,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
   }
 
   /// Circle that is ALWAYS completely filled by the image.
-  /// The border is drawn on top, so nothing behind it can show through.
-  /// [zoom] slightly enlarges the photo to hide any baked-in white/pink margin.
   Widget _circleImage(
       String url, {
         required double size,
@@ -255,7 +237,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
         appBar: _buildAppBar(),
         body: SafeArea(
           top: false,
-          // Centers and caps the content width on tablet/desktop.
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -319,17 +300,13 @@ class _CategoriesViewState extends State<_CategoriesView> {
           }).toList();
 
           return Column(
-            // stretch => header bars fill the (possibly capped) width
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_isSearchActive) _buildInlineSearchBar(),
-              _buildLayoutSwitcher(),
               Expanded(
                 child: filtered.isEmpty
                     ? _buildEmptySearch()
-                    : _layout == CategoryViewLayout.splitRail
-                    ? _buildSplitRailView(filtered, state)
-                    : _buildVisualGridView(filtered),
+                    : _buildSplitRailView(filtered, state),
               ),
             ],
           );
@@ -428,113 +405,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
     );
   }
 
-  Widget _buildLayoutSwitcher() {
-    // Very narrow phones: show icons only so the row can't overflow.
-    final showLabels = Responsive.screenWidth >= 360;
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: _w(16), vertical: _w(8)),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(
-          bottom: BorderSide(color: _neutralBorder, width: 1),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              'Explore Collections',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.labelMedium.copyWith(
-                fontSize: Responsive.sp(13),
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          SizedBox(width: _w(8)),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _layoutOption(
-                icon: Icons.splitscreen_rounded,
-                label: 'Rail View',
-                showLabel: showLabels,
-                selected: _layout == CategoryViewLayout.splitRail,
-                onTap: () =>
-                    setState(() => _layout = CategoryViewLayout.splitRail),
-              ),
-              SizedBox(width: _w(8)),
-              _layoutOption(
-                icon: Icons.grid_view_rounded,
-                label: 'Grid View',
-                showLabel: showLabels,
-                selected: _layout == CategoryViewLayout.visualGrid,
-                onTap: () =>
-                    setState(() => _layout = CategoryViewLayout.visualGrid),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _layoutOption({
-    required IconData icon,
-    required String label,
-    required bool selected,
-    required bool showLabel,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: EdgeInsets.symmetric(horizontal: _w(10), vertical: _w(5)),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.brandOrange.withValues(alpha: 0.12)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: selected ? AppColors.brandOrange : _neutralBorder,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon,
-                  size: Responsive.sp(14),
-                  color: selected
-                      ? AppColors.brandOrange
-                      : AppColors.textSecondary),
-              if (showLabel) ...[
-                SizedBox(width: _w(4)),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: Responsive.sp(11),
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected
-                        ? AppColors.brandOrange
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   // ---------------- SPLIT RAIL VIEW ----------------
   Widget _buildSplitRailView(
       List<CategoryApiModel> categories, CategoryLoadedState state) {
@@ -564,11 +434,17 @@ class _CategoriesViewState extends State<_CategoriesView> {
               final isSelected = cat.id == selected.id;
 
               return GestureDetector(
-                onTap: () => context
-                    .read<CategoryBloc>()
-                    .add(SelectCategoryEvent(categoryId: cat.id)),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                key: ValueKey('rail_${cat.id}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  if (isSelected) return; // ignore already-selected item
+                  context
+                      .read<CategoryBloc>()
+                      .add(SelectCategoryEvent(categoryId: cat.id));
+                },
+                // Plain Container: no cross-fade, so only ONE item
+                // ever looks selected.
+                child: Container(
                   padding: EdgeInsets.symmetric(
                       horizontal: _w(8), vertical: _w(12)),
                   decoration: BoxDecoration(
@@ -624,10 +500,15 @@ class _CategoriesViewState extends State<_CategoriesView> {
             color: AppColors.primary,
             onRefresh: _onRefresh,
             child: ListView(
+              // Resets scroll position when the category changes
+              key: PageStorageKey('pane_${selected.id}'),
               physics: const AlwaysScrollableScrollPhysics(),
               padding: EdgeInsets.all(_w(14)),
               children: [
-                _buildHero(selected),
+                KeyedSubtree(
+                  key: ValueKey('hero_${selected.id}'),
+                  child: _buildHero(selected),
+                ),
                 SizedBox(height: _w(18)),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -659,8 +540,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
                       ),
                     ),
                     SizedBox(width: _w(8)),
-                    // Plain count (not tappable): the API has no
-                    // "all products of a parent category" endpoint.
                     Text(
                       '${subs.length} ${subs.length == 1 ? 'item' : 'items'}',
                       style: TextStyle(
@@ -674,18 +553,20 @@ class _CategoriesViewState extends State<_CategoriesView> {
                 SizedBox(height: _w(12)),
                 if (subs.isNotEmpty)
                   GridView.builder(
+                    key: ValueKey('subs_${selected.id}'),
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: subs.length,
-                    // Column count adapts to the pane width automatically.
                     gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                       maxCrossAxisExtent: _subTileMaxExtent,
                       childAspectRatio: 0.9,
                       crossAxisSpacing: _w(8),
                       mainAxisSpacing: _w(12),
                     ),
-                    itemBuilder: (context, i) =>
-                        _subcategoryTile(selected, subs[i]),
+                    itemBuilder: (context, i) => KeyedSubtree(
+                      key: ValueKey('sub_${subs[i].id}'),
+                      child: _subcategoryTile(selected, subs[i]),
+                    ),
                   )
                 else
                   Container(
@@ -718,8 +599,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
     );
   }
 
-  /// Visual banner only (not tappable). The circular subcategories below
-  /// are the tappable items.
+  /// Visual banner only (not tappable).
   Widget _buildHero(CategoryApiModel cat) {
     return Container(
       height: _heroHeight,
@@ -816,6 +696,7 @@ class _CategoriesViewState extends State<_CategoriesView> {
   /// Clean white circle, thin neutral border, no pink shadow.
   Widget _subcategoryTile(CategoryApiModel parent, CategoryApiModel sub) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => _openCategory(parent, sub),
       child: Column(
         children: [
@@ -834,140 +715,6 @@ class _CategoriesViewState extends State<_CategoriesView> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // ---------------- VISUAL GRID VIEW ----------------
-  Widget _buildVisualGridView(List<CategoryApiModel> categories) {
-    return RefreshIndicator(
-      color: AppColors.primary,
-      onRefresh: _onRefresh,
-      child: GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.all(_w(16)),
-        itemCount: categories.length,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: _visualGridColumns, // 2 / 3 / 4
-          childAspectRatio: 0.72,
-          crossAxisSpacing: _w(14),
-          mainAxisSpacing: _w(14),
-        ),
-        itemBuilder: (context, index) {
-          final cat = categories[index];
-          return GestureDetector(
-            // Tapping a tile jumps to Rail View showing its subcategories
-            onTap: () {
-              context
-                  .read<CategoryBloc>()
-                  .add(SelectCategoryEvent(categoryId: cat.id));
-              setState(() => _layout = CategoryViewLayout.splitRail);
-            },
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: _neutralBorder),
-                boxShadow: const [
-                  BoxShadow(
-                    color: AppColors.shadowMedium,
-                    blurRadius: 10,
-                    offset: Offset(0, 3),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _img(_imageOf(cat)),
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.black.withValues(alpha: 0.85),
-                          Colors.black.withValues(alpha: 0.2),
-                          Colors.transparent,
-                        ],
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        stops: const [0.0, 0.55, 1.0],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: _w(10),
-                    right: _w(10),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: _w(8), vertical: _w(3)),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandOrange,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '${cat.children.length}',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: Responsive.sp(10),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: _w(12),
-                    left: _w(12),
-                    right: _w(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          cat.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: Responsive.sp(16),
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        SizedBox(height: _w(2)),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _subHint(cat),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontSize: Responsive.sp(10.5),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: EdgeInsets.all(_w(4)),
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(Icons.arrow_forward_rounded,
-                                  size: Responsive.sp(12),
-                                  color: AppColors.brandBlue),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }

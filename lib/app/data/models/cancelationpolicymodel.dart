@@ -2,11 +2,7 @@ import 'privacypolicymodel.dart';
 
 String _toStr(dynamic v) => v?.toString() ?? '';
 
-/// GET /cancellation-policy
-/// { status, status_code, message, data: { title, sections: [{ title, content, content_html }] } }
-///
-/// Sections use the same shape as the privacy policy, so [PolicySectionModel]
-/// (which parses content_html into paragraph / bullet / highlight blocks) is reused.
+
 class CancellationPolicyResponse {
   final String message;
   final String title;

@@ -1,3 +1,4 @@
+
 class DValidator {
   DValidator._();
 
@@ -54,10 +55,10 @@ class DValidator {
       return 'Phone number is required';
     }
 
-    final phoneRegExp = RegExp(r'^\d{10}$');
+    final phoneRegExp = RegExp(r'^[6-9]\d{9}$');
 
     if (!phoneRegExp.hasMatch(v)) {
-      return 'Invalid phone number format (10 digits required)';
+      return 'Enter a valid 10-digit mobile number';
     }
 
     return null;
@@ -74,6 +75,18 @@ class DValidator {
     }
     if (!RegExp(r"^[A-Za-z][A-Za-z .'\-]*$").hasMatch(v)) {
       return '$fieldName can contain only letters';
+    }
+    return null;
+  }
+
+  /// City / State: like a name, but also allows & and ( )
+  /// e.g. "Jammu & Kashmir"
+  static String? validatePlace(String? fieldName, String? value) {
+    final v = value?.trim() ?? '';
+    if (v.isEmpty) return '$fieldName is required';
+    if (v.length < 2) return '$fieldName must be at least 2 characters';
+    if (!RegExp(r"^[A-Za-z][A-Za-z .'&()\-]*$").hasMatch(v)) {
+      return 'Enter a valid ${fieldName?.toLowerCase()}';
     }
     return null;
   }

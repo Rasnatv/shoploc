@@ -78,6 +78,7 @@ class _CancellationViewState extends State<_CancellationView> {
     if (ctx != null) {
       Scrollable.ensureVisible(
         ctx,
+        alignment: 0.04, // small gap from the top
         duration: const Duration(milliseconds: 400),
         curve: Curves.easeInOut,
       );
@@ -247,8 +248,10 @@ class _CancellationViewState extends State<_CancellationView> {
     );
   }
 
-  // ---------------- contents chips ----------------
+  // ---------------- contents chips (neat grid, black, button feel) ----------------
   Widget _contents(List<PolicySectionModel> sections) {
+    const double gap = 10;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -259,23 +262,79 @@ class _CancellationViewState extends State<_CancellationView> {
               weight: FontWeight.w800,
               letterSpacing: 1.2),
         ),
-        SizedBox(height: Responsive.sp(8)),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: List.generate(sections.length, (i) {
-            return ActionChip(
-              backgroundColor: Colors.white,
-              side: const BorderSide(color: Color(0xFFE5E7EB)),
-              label: Text(
-                '${i + 1}. ${sections[i].title}',
-                style: _body(12.5, color: _accent, weight: FontWeight.w600),
-              ),
-              onPressed: () => _scrollToSection(i),
+        SizedBox(height: Responsive.sp(10)),
+        LayoutBuilder(
+          builder: (context, c) {
+            // 2 chips per row on phones, 3 on wide screens
+            final columns = c.maxWidth >= 560 ? 3 : 2;
+            final chipWidth = (c.maxWidth - gap * (columns - 1)) / columns;
+
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: List.generate(sections.length, (i) {
+                return SizedBox(
+                  width: chipWidth,
+                  child: _contentsChip(i, sections[i].title),
+                );
+              }),
             );
-          }),
+          },
         ),
       ],
+    );
+  }
+
+  Widget _contentsChip(int index, String title) {
+    return Material(
+      color: Colors.white,
+      elevation: 2.5, // raised, button feel
+      shadowColor: const Color(0x33000000),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: () => _scrollToSection(index),
+        borderRadius: BorderRadius.circular(12),
+        splashColor: const Color(0x1F111827),
+        highlightColor: const Color(0x0F111827),
+        child: Container(
+          constraints: BoxConstraints(minHeight: Responsive.sp(50)),
+          padding: EdgeInsets.symmetric(
+              horizontal: Responsive.sp(10), vertical: Responsive.sp(8)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Row(
+            children: [
+              // number badge (black)
+              Container(
+                width: Responsive.sp(22),
+                height: Responsive.sp(22),
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: _ink,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '${index + 1}',
+                  style: _body(11, color: Colors.white, weight: FontWeight.w800),
+                ),
+              ),
+              SizedBox(width: Responsive.sp(8)),
+              // title (black)
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _body(12.5,
+                      color: _ink, weight: FontWeight.w700, height: 1.25),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -488,21 +547,21 @@ class _CancellationViewState extends State<_CancellationView> {
   // ---------------- bottom button ----------------
   Widget _contactButton() {
     return SizedBox(
-        width: double.infinity,
-        height: Responsive.sp(48),
-        child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _ink,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: _openEnquiry,
-            icon: Icon(Icons.support_agent_rounded, size: Responsive.sp(18)),
-            label: Text('Contact Support Desk',
-                style: _body(14, color: Colors.white, weight: FontWeight.w700)),
-        )
-  );
-}
+      width: double.infinity,
+      height: Responsive.sp(48),
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _ink,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+        onPressed: _openEnquiry,
+        icon: Icon(Icons.support_agent_rounded, size: Responsive.sp(18)),
+        label: Text('Contact Support Desk',
+            style: _body(14, color: Colors.white, weight: FontWeight.w800)),
+      ),
+    );
+  }
 }

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,8 +10,10 @@ import '../core/theme/app_text_style.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/object_factory.dart';
 import '../data/models/ordersmodel.dart';
+import '../widgets/appsnackbar.dart';
 import '../widgets/empty_state_view.dart';
 import '../widgets/network_image_with_fallback.dart';
+import '../widgets/paymentstatuschip.dart';
 import '../widgets/responsive.dart';
 import '../router/app_router.dart';
 
@@ -111,15 +112,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
     return parts.join('  •  ');
   }
 
-  /// Open the product detail screen for an ordered item.
+  /// Open the product detail screen, unless the product was deleted.
   void _openProduct(OrderItemModel item) {
-    if (item.productId <= 0) return;
+    if (!item.canOpenProduct) {
+      AppSnackbar.warning('This product is no longer available');
+      return;
+    }
     context.push(AppRouter.productPath(item.productId));
   }
 
-  // ------------------------------------------------------------------
-  // build
-  // ------------------------------------------------------------------
+  /// Open the Order Details screen (shows timeline, price, payment, cancel).
+  void _openDetails(OrderModel order) {
+    context.push(
+      AppRouter.orderDetails,
+      extra: {'order': order, 'bloc': context.read<OrderBloc>()},
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -201,8 +209,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         title: 'No Orders Yet',
                         message:
                         'You have not placed any orders yet. Discover our latest collections and start shopping!',
-                        buttonText:
-                        widget.onGoShopping == null ? null : 'Start Shopping',
+                        buttonText: widget.onGoShopping == null
+                            ? null
+                            : 'Start Shopping',
                         onButtonPressed: widget.onGoShopping,
                       ),
                     ),
@@ -270,7 +279,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final first = order.firstItem;
 
     return GestureDetector(
-      onTap: () => _showDetails(order),
+      onTap: () => _openDetails(order),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -303,13 +312,30 @@ class _OrdersScreenState extends State<OrdersScreen> {
             Text('Placed on ${_date(order)}',
                 style: AppTextStyle.caption
                     .copyWith(color: AppColors.textTertiary)),
+
+            // payment status + method
+            if (order.paymentStatusLabel.isNotEmpty ||
+                order.paymentMethodLabel.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PaymentStatusChip(order: order),
+                  if (order.paymentMethodLabel.isNotEmpty)
+                    Text(order.paymentMethodLabel,
+                        style: AppTextStyle.caption),
+                ],
+              ),
+            ],
             const Divider(height: 18),
 
             // first item preview
             if (first != null)
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                // product tap -> product detail (card tap still opens details)
+                // product tap -> product detail (deleted -> message only)
                 onTap: () => _openProduct(first),
                 child: Row(
                   children: [
@@ -318,8 +344,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       child: SizedBox(
                         width: 60,
                         height: 70,
-                        child: NetworkImageWithFallback(
-                            imageUrl: first.image, fit: BoxFit.cover),
+                        child: Opacity(
+                          opacity: first.isDeleted ? 0.5 : 1,
+                          child: NetworkImageWithFallback(
+                              imageUrl: first.image, fit: BoxFit.cover),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -338,7 +367,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             const SizedBox(height: 3),
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
-                              onTap: () => _showDetails(order),
+                              onTap: () => _openDetails(order),
                               child: Text('+ ${order.itemCount - 1} more items',
                                   style: AppTextStyle.caption.copyWith(
                                       color: AppColors.primary,
@@ -372,126 +401,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         size: 16, color: AppColors.primary),
                   ],
                 ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ------------------------------------------------------------------
-  // details bottom sheet (all items + shipping address)
-  // ------------------------------------------------------------------
-
-  void _showDetails(OrderModel order) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        minChildSize: 0.4,
-        maxChildSize: 0.95,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Text(order.orderNumber,style: AppTextStyle.labelLarge
-                      .copyWith(fontWeight: FontWeight.w700),)
-                ),
-                const SizedBox(width: 8),
-                _statusBadge(order.status, order.statusLabel),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text('Placed on ${_date(order)}',
-                style: AppTextStyle.caption
-                    .copyWith(color: AppColors.textTertiary)),
-            const Divider(height: 28),
-
-            Text('Items (${order.totalQuantity})',
-                style: AppTextStyle.labelLarge
-                    .copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            ...order.items.map(
-                  (i) => Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    Navigator.of(ctx).pop(); // close the sheet first
-                    _openProduct(i);
-                  },
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 60,
-                          height: 70,
-                          child: NetworkImageWithFallback(
-                              imageUrl: i.image, fit: BoxFit.cover),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(i.productName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.bodySmall
-                                    .copyWith(fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 3),
-                            Text(_itemMeta(i), style: AppTextStyle.caption),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right,
-                          size: 18, color: AppColors.textTertiary),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            const Divider(height: 28),
-            Text('Shipping address',
-                style: AppTextStyle.labelLarge
-                    .copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Text(order.shippingAddress, style: AppTextStyle.bodySmall),
-
-            const Divider(height: 28),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Total', style: AppTextStyle.labelLarge),
-                Text(
-                    Formatters.formatPrice(order.totalPrice,
-                        showDecimals: true),
-                    style: AppTextStyle.productPriceLarge),
               ],
             ),
           ],

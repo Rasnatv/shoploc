@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shoploc/app/core/utils/object_factory.dart';
-
 import '../../data/models/addressmodel.dart';
 import '../../data/models/enquirymodel.dart';
 import '../../data/models/loginrequestmodel.dart';
@@ -256,6 +255,10 @@ class ApiClient {
   Future<Response> getOrders({int page = 1, int perPage = 10}) =>
       dio.get(ApiConstants.orders,
           queryParameters: {'page': page, 'per_page': perPage});
+  Future<Response> cancelOrder(
+      {required int orderId, required String reason}) =>
+      dio.post(ApiConstants.orderCancel,
+          data: {'order_id': orderId, 'reason': reason});
   // ---------------- PRICE SUMMARY ----------------
 
   /// POST /product/price-summary   body: { "product_id": 21, "quantity": 2 }
@@ -277,4 +280,53 @@ class ApiClient {
 
   Future<Response> getPayLink(int orderId) =>
       dio.post(ApiConstants.payLink, data: {'order_id': orderId});
+
+  // ---------------- ALL PRODUCTS (filter + sort) ----------------
+
+  /// GET /products?page=&per_page=
+  Future<Response> getAllProducts({int page = 1, int perPage = 10}) =>
+      dio.get(ApiConstants.allProducts,
+          queryParameters: {'page': page, 'per_page': perPage});
+
+  /// POST /products/sort?page=&per_page=   body: { "sort": "price-low" }
+  Future<Response> getSortedProducts({
+    required String sort,
+    int page = 1,
+    int perPage = 10,
+  }) =>
+      dio.post(
+        ApiConstants.productsSort,
+        queryParameters: {'page': page, 'per_page': perPage},
+        data: {'sort': sort},
+      );
+
+  /// POST /products/filter?page=&per_page=   body: { "max_price": 500 }
+  Future<Response> getFilteredProducts({
+    required double maxPrice,
+    double? minPrice,
+    String? sort,
+    int page = 1,
+    int perPage = 10,
+  }) =>
+      dio.post(
+        ApiConstants.productsFilter,
+        queryParameters: {'page': page, 'per_page': perPage},
+        data: {
+          if (minPrice != null && minPrice > 0) 'min_price': minPrice.round(),
+          'max_price': maxPrice.round(),
+          if (sort != null) 'sort': sort,
+        },
+      );
+
+  // ---------------- BADGE COUNTS ----------------
+
+  /// GET /cart/count
+  Future<Response> getCartCount() => dio.get(ApiConstants.cartCount);
+
+  /// POST /profile/update
+  Future<Response> updateProfile(Map<String, dynamic> body) =>
+      dio.put(ApiConstants.profileUpdate, data: body);
+  /// DELETE /account/delete   body: {"reason": "..."}
+  Future<Response> deleteAccount(Map<String, dynamic> body) =>
+      dio.delete(ApiConstants.accountDelete, data: body);
 }

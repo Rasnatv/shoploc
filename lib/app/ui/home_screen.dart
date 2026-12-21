@@ -41,7 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int _bannerCount = 0; // updated whenever banners are drawn
 
   // Recently viewed (top few) for the Home section
-  final RecentViewBloc _recentBloc = RecentViewBloc();
+  // shared bloc, registered in main.dart
+  RecentViewBloc get _recentBloc => context.read<RecentViewBloc>();
 
   // Horizontal padding shared with SectionHeader (kept at 16 on every screen
   // size so lists, grid and headers stay aligned).
@@ -118,7 +119,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _bannerTimer?.cancel();
     _bannerController.dispose();
-    _recentBloc.close();
     super.dispose();
   }
 
@@ -127,6 +127,78 @@ class _HomeScreenState extends State<HomeScreen> {
     await context.push(AppRouter.productPath(product.id));
     // The product was saved as "recently viewed" -> refresh the section
     if (mounted) _recentBloc.add(const RefreshRecentViewsEvent());
+  }
+
+  /// Finds a category by id at ANY depth.
+  /// Returns the category and (for a sub-category) its parent.
+  ({CategoryApiModel? item, CategoryApiModel? parent}) _findCategory(
+      List<CategoryApiModel> list,
+      int id, {
+        CategoryApiModel? parent,
+      }) {
+    for (final c in list) {
+      if (c.id == id) return (item: c, parent: parent);
+      final inChild = _findCategory(c.children, id, parent: c);
+      if (inChild.item != null) return inChild;
+    }
+    return (item: null, parent: null);
+  }
+
+  /// Opens the screen selected for this banner in the admin panel.
+  void _onBannerTap(BannerApiModel banner, List<CategoryApiModel> categories) {
+    if (!banner.hasAction) return; // "None" -> do nothing
+
+    final id = banner.targetId;
+
+    switch (banner.appScreen) {
+      case BannerScreen.allProducts:
+        context.push(AppRouter.allProducts);
+        break;
+
+      case BannerScreen.bestSellers:
+        context.push(AppRouter.bestSellers);
+        break;
+
+      case BannerScreen.trending:
+        context.push(AppRouter.trending);
+        break;
+
+    // app_target_id = product id  (e.g. "21")
+      case BannerScreen.productDetails:
+        if (id != null && id > 0) {
+          context.push(AppRouter.productPath(id));
+        }
+        break;
+
+      case BannerScreen.categories:
+        if (id != null) {
+          final found = _findCategory(categories, id);
+          final target = found.parent ?? found.item;
+          if (target != null) {
+            context.push(AppRouter.categories, extra: {'category': target});
+            break;
+          }
+        }
+        context.push(AppRouter.categories);
+        break;
+
+    // app_target_id = sub-category id  (e.g. "49")
+      case BannerScreen.subCategoryProducts:
+        if (id == null || id <= 0) return;
+        final found = _findCategory(categories, id);
+        // If the id is not in the home category list, still open the page
+        // with just the id (products are loaded by id).
+        final sub = found.item ??
+            CategoryApiModel(id: id, name: 'Products', image: '');
+        context.push(
+          AppRouter.subCategoryProducts,
+          extra: {'subCategory': sub, 'parentName': found.parent?.name},
+        );
+        break;
+
+      default:
+        break;
+    }
   }
 
   /// Opens the Categories page with [category] already selected.
@@ -243,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _buildSearchBar(),
                         const SizedBox(height: 16),
                         if (state.banners.isNotEmpty) ...[
-                          _buildBannerCarousel(state.banners),
+                          _buildBannerCarousel(state.banners, state.categories),
                           const SizedBox(height: 20),
                         ],
                         if (state.categories.isNotEmpty) ...[
@@ -297,6 +369,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           _buildBestSellersGrid(state.bestSellers),
                           const SizedBox(height: 28),
                         ],
+                        _buildShopAllButton(),
+                        const SizedBox(height: 28),
                         if (state.newArrivals.isEmpty &&
                             state.trendingProducts.isEmpty)
                           Padding(
@@ -365,7 +439,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ---------------- BANNERS ----------------
-  Widget _buildBannerCarousel(List<BannerApiModel> banners) {
+  Widget _buildBannerCarousel(
+      List<BannerApiModel> banners, List<CategoryApiModel> categories) {
     _bannerCount = banners.length;
     final active = _activeBanner.clamp(0, banners.length - 1);
 
@@ -380,20 +455,24 @@ class _HomeScreenState extends State<HomeScreen> {
             itemBuilder: (context, index) {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: AppColors.shadowMedium,
-                        blurRadius: 10,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: _image(banners[index].image),
+                child: GestureDetector(
+                  // banner tap -> screen chosen in the admin panel
+                  onTap: () => _onBannerTap(banners[index], categories),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: AppColors.shadowMedium,
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _image(banners[index].image),
+                    ),
                   ),
                 ),
               );
@@ -495,6 +574,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ---------------- SHOP ALL ----------------
+  Widget _buildShopAllButton() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _hPad),
+      child: SizedBox(
+        height: 48,
+        child: OutlinedButton.icon(
+          onPressed: () => context.push(AppRouter.allProducts),
+          icon: const Icon(Icons.grid_view_rounded, size: 18,color: AppColors.primary,),
+          label: const Text('Shop All Products',style: TextStyle(color: AppColors.primary),),
+        ),
+      ),
+    );
+  }
+
   // ---------------- PRODUCT SECTIONS ----------------
   Widget _buildHorizontalSection({
     required String title,
@@ -559,6 +653,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             itemBuilder: (_, i) => HomeProductCard(
               product: items[i],
+              showTag:false,
               onTap: () => _openProduct(items[i]),
             ),
           ),

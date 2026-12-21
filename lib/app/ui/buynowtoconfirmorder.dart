@@ -1,5 +1,4 @@
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -45,7 +44,9 @@ class BuyNowArgs {
   /// Original (MRP) price of ONE piece. Same as [price] when there is no offer.
   final double originalPrice;
 
-  /// Not used any more: delivery now comes from POST /product/price-summary.
+  /// Shipping charge of the product. Shown on the product card for
+  /// information; the amount actually charged comes from
+  /// POST /product/price-summary (see Price Details).
   final double shippingCharge;
 
   const BuyNowArgs({
@@ -204,7 +205,8 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
         titleSpacing: 16,
         title: Text('Confirm Order', style: AppTextStyle.appBarTitle),
       ),
-      body: PaymentFlowListener( // PAYMENT
+      body: PaymentFlowListener(
+        // PAYMENT
           bloc: _paymentBloc,
           child: Column(
             children: [
@@ -229,7 +231,8 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
                         SizedBox(height: _w(24)),
                         _sectionTitle('4. Payment Method'), // PAYMENT
                         SizedBox(height: _w(8)),
-                        PaymentMethodSelector( // PAYMENT
+                        PaymentMethodSelector(
+                          // PAYMENT
                           value: _payment,
                           onChanged: (v) => setState(() => _payment = v),
                         ),
@@ -256,7 +259,8 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
     borderRadius: BorderRadius.circular(12),
     border: Border.all(color: AppColors.borderLight),
     boxShadow: const [
-      BoxShadow(color: AppColors.shadow, blurRadius: 6, offset: Offset(0, 2)),
+      BoxShadow(
+          color: AppColors.shadow, blurRadius: 6, offset: Offset(0, 2)),
     ],
   );
 
@@ -383,9 +387,33 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
   }
 
   // ---------------- 2. PRODUCT ----------------
+
+  /// "Delivery: ₹50.00" line shown under the price (shows ₹0.00 when 0).
+  Widget _deliveryTag() {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.local_shipping_outlined,
+            size: _w(14), color: AppColors.textSecondary),
+        SizedBox(width: _w(4)),
+        Flexible(
+          child: Text(
+            'Shipping charge: ${_money(_a.shippingCharge)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.caption.copyWith(
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _productCard() {
-    final imgW = Responsive.value(
-        mobile: _w(72), tablet: 84.0, desktop: 90.0);
+    final imgW =
+    Responsive.value(mobile: _w(72), tablet: 84.0, desktop: 90.0);
     final hasOffer = _a.originalPrice > _a.price && _a.price > 0;
 
     return Container(
@@ -442,6 +470,8 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
                     ],
                   ],
                 ),
+                SizedBox(height: _w(6)),
+                _deliveryTag(), // NEW: shipping charge from BuyNowArgs
                 SizedBox(height: _w(10)),
                 _qtyStepper(),
               ],
@@ -506,13 +536,7 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
                 children: [
                   _row('Price ($qty ${qty == 1 ? 'item' : 'items'})',
                       _money(s.productPrice)),
-                  _row(
-                    'Delivery Charges',
-                    s.hasDeliveryCharge ? _money(s.deliveryCharge) : s.deliveryText,
-                    color: s.hasDeliveryCharge ? null : AppColors.success,
-                  ),
-                  _row('Tax', _money(s.tax)),          // <-- no "if", always shown
-
+                  _row('Shipping Charges', _money(s.shippingCharge)),
                   const Divider(height: 16),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -636,9 +660,8 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
                                   ? '--'
                                   : _money(loaded.summary.totalAmount),
                               style: AppTextStyle.productPriceLarge.copyWith(
-                                color: ready
-                                    ? null
-                                    : AppColors.textTertiary,
+                                color:
+                                ready ? null : AppColors.textTertiary,
                               ),
                             ),
                           ),

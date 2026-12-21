@@ -1,15 +1,12 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-
 import '../bloc/addressbloc/address_bloc.dart';
 import '../bloc/addressbloc/address_event.dart';
 import '../bloc/addressbloc/address_state.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_text_style.dart';
-import '../core/utils/object_factory.dart';
 import '../core/utils/validator.dart';
 import '../data/models/addressmodel.dart';
 import '../widgets/appsnackbar.dart';
@@ -17,10 +14,6 @@ import '../widgets/custom_button.dart';
 import '../widgets/custom_text_field.dart';
 import '../widgets/responsive.dart';
 
-/// Add a new address, or edit one when [address] is given.
-/// Pops with `true` after a successful save.
-///
-/// Routes:  AppRouter.addressAdd  /  AppRouter.addressEdit
 class AddEditAddressScreen extends StatefulWidget {
   final AddressModel? address;
 
@@ -50,14 +43,10 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
     super.initState();
     final a = widget.address;
 
-    // New address: pre-fill the name from the logged-in user.
-    final parts =
-    (ObjectFactory().prefs.getUserName() ?? '').trim().split(RegExp(r'\s+'));
-    final userFirst = parts.isNotEmpty ? parts.first : '';
-    final userLast = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-
-    _first = TextEditingController(text: a?.firstName ?? userFirst);
-    _last = TextEditingController(text: a?.lastName ?? userLast);
+    // New address: name fields start empty (not pre-filled from the profile).
+    // Edit address: shows the values saved on that address.
+    _first = TextEditingController(text: a?.firstName ?? '');
+    _last = TextEditingController(text: a?.lastName ?? '');
     _phone = TextEditingController(text: a?.phone ?? '');
     _address = TextEditingController(text: a?.address ?? '');
     _city = TextEditingController(text: a?.city ?? '');
@@ -127,6 +116,7 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
         return Scaffold(
           backgroundColor: AppColors.scaffoldBackground,
           appBar: AppBar(
+            backgroundColor: AppColors.surface,
             title: Text(widget.isEdit ? 'Edit Address' : 'Add Address',
                 style: AppTextStyle.appBarTitle),
           ),
@@ -153,6 +143,8 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                                     controller: _first,
                                     label: 'First Name',
                                     hint: 'First name',
+                                    maxLength: 50,
+                                    inputFormatters: [_nameFormatter],
                                     validator: (v) =>
                                         DValidator.validateName('First name', v),
                                   ),
@@ -163,6 +155,8 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                                     controller: _last,
                                     label: 'Last Name',
                                     hint: 'Last name',
+                                    maxLength: 50,
+                                    inputFormatters: [_nameFormatter],
                                     validator: (v) => DValidator.validateName(
                                         'Last name', v,
                                         minLength: 1),
@@ -176,7 +170,6 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                               label: 'Phone Number',
                               hint: '10-digit mobile number',
                               keyboardType: TextInputType.phone,
-                              maxLength: 10,
                               inputFormatters: [_IndianPhoneFormatter()],
                               prefixIcon: Icon(Icons.phone_outlined,
                                   size: Responsive.sp(20)),
@@ -188,6 +181,9 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                               label: 'Address',
                               hint: 'House no, building, street',
                               maxLines: 2,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(200),
+                              ],
                               keyboardType: TextInputType.streetAddress,
                               validator: DValidator.validateAddress,
                             ),
@@ -200,8 +196,10 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                                     controller: _city,
                                     label: 'City',
                                     hint: 'City',
+                                    maxLength: 50,
+                                    inputFormatters: [_placeFormatter],
                                     validator: (v) =>
-                                        DValidator.validateName('City', v),
+                                        DValidator.validatePlace('City', v),
                                   ),
                                 ),
                                 gapW,
@@ -210,8 +208,10 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
                                     controller: _state,
                                     label: 'State',
                                     hint: 'State',
+                                    maxLength: 50,
+                                    inputFormatters: [_placeFormatter],
                                     validator: (v) =>
-                                        DValidator.validateName('State', v),
+                                        DValidator.validatePlace('State', v),
                                   ),
                                 ),
                               ],
@@ -262,6 +262,12 @@ class _AddEditAddressScreenState extends State<AddEditAddressScreen> {
   }
 }
 
+/// Letters, spaces and . ' - (plus & ( ) for places).
+final _nameFormatter =
+FilteringTextInputFormatter.allow(RegExp(r"[A-Za-z .'\-]"));
+final _placeFormatter =
+FilteringTextInputFormatter.allow(RegExp(r"[A-Za-z .'&()\-]"));
+
 /// Digits only, max 10. A pasted "+91 98765 43210" becomes 9876543210.
 class _IndianPhoneFormatter extends TextInputFormatter {
   @override
@@ -270,6 +276,10 @@ class _IndianPhoneFormatter extends TextInputFormatter {
     var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
     if (digits.length == 12 && digits.startsWith('91')) {
       digits = digits.substring(2);
+    }
+    // pasted "098765 43210" -> 9876543210
+    if (digits.length == 11 && digits.startsWith('0')) {
+      digits = digits.substring(1);
     }
     if (digits.length > 10) digits = digits.substring(0, 10);
     return TextEditingValue(

@@ -1,4 +1,5 @@
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,7 +27,6 @@ import '../router/app_router.dart';
 import '../bloc/payment/payment_bloc.dart'; // PAYMENT
 import '../bloc/payment/payment_event.dart'; // PAYMENT
 import '../data/models/paymentmodel.dart'; // PAYMENT
-
 
 class CheckoutScreen extends StatelessWidget {
   const CheckoutScreen({super.key});
@@ -66,12 +66,25 @@ class _CheckoutView extends StatefulWidget {
 }
 
 class _CheckoutViewState extends State<_CheckoutView> {
+  /// Width at which the app bar shows a refresh button (mouse users on
+  /// web / desktop can't pull down to refresh).
+  static const double _wideBreakpoint = 700;
+
+  /// Max time a refresh may keep the spinner on screen.
+  static const Duration _refreshTimeout = Duration(seconds: 12);
+
   /// Places the order and runs the payment (see PaymentFlowListener).
   final PaymentBloc _paymentBloc = PaymentBloc(); // PAYMENT
   String _payment = PaymentMethod.online; // PAYMENT
 
+  /// Last successfully loaded checkout. While a refresh is running (or if a
+  /// refresh fails) this stays on screen instead of a full-page spinner /
+  /// error view, so the RefreshIndicator is never torn down mid-refresh.
+  CheckoutLoadedState? _lastLoaded;
+
   @override
-  void dispose() { // PAYMENT
+  void dispose() {
+    // PAYMENT
     _paymentBloc.close();
     super.dispose();
   }
@@ -132,12 +145,25 @@ class _CheckoutViewState extends State<_CheckoutView> {
         : const LoadAddressesEvent());
   }
 
+  // ---------------- REFRESH ----------------
+  /// Reloads checkout + addresses. Used by pull-to-refresh (all states:
+  /// content, empty cart, error) and the app bar refresh button.
   Future<void> _onRefresh() async {
-    final bloc = context.read<CheckoutBloc>();
-    bloc.add(const RefreshCheckoutEvent());
-    context.read<AddressBloc>().add(const RefreshAddressesEvent());
-    await bloc.stream.first
-        .timeout(const Duration(seconds: 15), onTimeout: () => bloc.state);
+    final checkout = context.read<CheckoutBloc>();
+    final address = context.read<AddressBloc>();
+
+    // Start listening BEFORE adding the event so the result isn't missed.
+    // We wait for a FINISHED state (loaded / error). Waiting for just the
+    // "first" state would end the spinner on an intermediate loading state.
+    final checkoutDone = checkout.stream
+        .firstWhere((s) => s is CheckoutLoadedState || s is CheckoutErrorState)
+        .timeout(_refreshTimeout, onTimeout: () => checkout.state);
+
+    checkout.add(const RefreshCheckoutEvent());
+    // The address card updates by itself when this completes.
+    address.add(const RefreshAddressesEvent());
+
+    await checkoutDone;
   }
 
   Future<void> _login() async {
@@ -386,37 +412,89 @@ class _CheckoutViewState extends State<_CheckoutView> {
     // Refresh screen metrics (re-runs on rotation / window resize).
     Responsive.init(context);
 
-    return PaymentFlowListener( // PAYMENT
+    return PaymentFlowListener(
+      // PAYMENT
         bloc: _paymentBloc,
         child: Scaffold(
           backgroundColor: AppColors.scaffoldBackground,
           appBar: AppBar(
-              backgroundColor: AppColors.surface,
-              surfaceTintColor: Colors.transparent,
-              scrolledUnderElevation: 1,
-              elevation: 0,
-              systemOverlayStyle: SystemUiOverlayStyle.dark,
-              titleSpacing: 16,
-              title: Text('Checkout', style: AppTextStyle.appBarTitle)),
+            backgroundColor: AppColors.surface,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 1,
+            elevation: 0,
+            systemOverlayStyle: SystemUiOverlayStyle.dark,
+            titleSpacing: 16,
+            title: Text('Checkout', style: AppTextStyle.appBarTitle),
+            actions: [
+              // Pull-to-refresh doesn't work with a mouse on web / desktop.
+              if (Responsive.screenWidth >= _wideBreakpoint)
+                IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh,
+                      color: AppColors.textPrimary),
+                  onPressed: _onRefresh,
+                ),
+              const SizedBox(width: 8),
+            ],
+          ),
           body: BlocConsumer<CheckoutBloc, CheckoutState>(
-            listenWhen: (prev, cur) =>
-            cur is CheckoutLoadedState &&
-                cur.message != null &&
-                (prev is! CheckoutLoadedState ||
-                    prev.message?.seq != cur.message!.seq),
-            listener: (context, state) =>
-                AppSnackbar.error((state as CheckoutLoadedState).message!.text),
+            listenWhen: (prev, cur) {
+              // server message on a loaded state (e.g. price / stock changed)
+              if (cur is CheckoutLoadedState && cur.message != null) {
+                return prev is! CheckoutLoadedState ||
+                    prev.message?.seq != cur.message!.seq;
+              }
+              // a failed refresh keeps the old content, so tell the user
+              return cur is CheckoutErrorState &&
+                  _lastLoaded != null &&
+                  _loggedIn;
+            },
+            listener: (context, state) {
+              if (state is CheckoutLoadedState) {
+                AppSnackbar.error(state.message!.text);
+              } else if (state is CheckoutErrorState) {
+                AppSnackbar.error(state.errorMessage);
+              }
+            },
             builder: (context, state) {
               if (state is CheckoutLoadedState) {
-                return state.isEmpty ? _centered(_emptyCart()) : _content(state);
+                _lastLoaded = state;
+                return _loadedBody(state);
               }
+
+              // Refreshing (loading) or refresh failed: keep the old content.
+              final last = _lastLoaded;
+              if (last != null && _loggedIn) return _loadedBody(last);
+
               if (state is CheckoutErrorState) {
-                return _centered(_errorView(state.errorMessage));
+                return _refreshable(_errorView(state.errorMessage));
               }
               return const Center(child: CircularProgressIndicator());
             },
           ),
         ));
+  }
+
+  Widget _loadedBody(CheckoutLoadedState state) =>
+      state.isEmpty ? _refreshable(_emptyCart()) : _content(state);
+
+  /// Makes a short, non-scrolling view (empty cart / error) pull-to-refresh
+  /// capable. Without this, the user can't refresh from those screens.
+  Widget _refreshable(Widget child) {
+    return _centered(
+      RefreshIndicator(
+        onRefresh: _onRefresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _emptyCart() => EmptyStateView(
@@ -473,7 +551,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
                     SizedBox(height: gap),
                     _sectionTitle('3. Payment Method'), // PAYMENT
                     SizedBox(height: _w(8)),
-                    PaymentMethodSelector( // PAYMENT
+                    PaymentMethodSelector(
+                      // PAYMENT
                       value: _payment,
                       onChanged: (v) => setState(() => _payment = v),
                     ),
@@ -504,7 +583,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
     borderRadius: BorderRadius.circular(12),
     border: Border.all(color: AppColors.borderLight),
     boxShadow: const [
-      BoxShadow(color: AppColors.shadow, blurRadius: 6, offset: Offset(0, 2)),
+      BoxShadow(
+          color: AppColors.shadow, blurRadius: 6, offset: Offset(0, 2)),
     ],
   );
 
@@ -524,7 +604,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
             decoration: _cardDecoration(),
             child: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: AppColors.error),
+                const Icon(Icons.error_outline_rounded,
+                    color: AppColors.error),
                 SizedBox(width: _w(12)),
                 Expanded(
                     child: Text(state.errorMessage,
@@ -685,6 +766,26 @@ class _CheckoutViewState extends State<_CheckoutView> {
                         ].join(' | '),
                         style: AppTextStyle.caption,
                       ),
+                      SizedBox(height: _w(4)),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.local_shipping_outlined,
+                              size: _w(14), color: AppColors.textSecondary),
+                          SizedBox(width: _w(4)),
+                          Flexible(
+                            child: Text(
+                              'Shipping charge: ${_money(item.shippingCharge)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -698,13 +799,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
     );
   }
 
-
   // ---------------- 4. PRICE ----------------
   Widget _priceDetails(CheckoutSummaryResponse s) {
-    final deliveryText = s.isFreeDelivery
-        ? 'FREE'
-        : (s.deliveryAmount != null ? _money(s.deliveryAmount!) : s.delivery);
-
     return Container(
       padding: EdgeInsets.all(_w(14)),
       decoration: BoxDecoration(
@@ -715,9 +811,7 @@ class _CheckoutViewState extends State<_CheckoutView> {
       child: Column(
         children: [
           _row('Subtotal', _money(s.subtotal)),
-          _row('Tax', _money(s.tax)),
-          _row('Delivery Charges', deliveryText,
-              color: s.isFreeDelivery ? AppColors.success : null),
+          _row('Shipping Charges', _money(s.shippingCharge)),
           const Divider(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -758,8 +852,8 @@ class _CheckoutViewState extends State<_CheckoutView> {
   /// lines up with the page content on tablet/desktop.
   Widget _bottomBar(CheckoutSummaryResponse s) {
     return Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: _pagePadding, vertical: _w(12)),
+      padding:
+      EdgeInsets.symmetric(horizontal: _pagePadding, vertical: _w(12)),
       decoration: const BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.borderLight)),

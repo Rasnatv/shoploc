@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-
 import '../bloc/whishlistbloc/wishlist_bloc.dart';
 import '../bloc/whishlistbloc/wishlist_event.dart';
 import '../bloc/whishlistbloc/wishlist_state.dart';
@@ -18,7 +17,7 @@ import '../widgets/network_image_with_fallback.dart';
 import '../router/app_router.dart';
 
 class WishlistScreen extends StatefulWidget {
-  /// Called by the "Discover Fashion" button (switch to the Home tab).
+
   final VoidCallback? onGoShopping;
   const WishlistScreen({super.key, this.onGoShopping});
 
