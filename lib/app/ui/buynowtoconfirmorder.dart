@@ -453,6 +453,7 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
                   ].join(' | '),
                   style: AppTextStyle.caption,
                 ),
+                _stockLabel(), // same text as the cart screen
                 SizedBox(height: _w(8)),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -478,6 +479,24 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Stock text under the colour / size (same rules as the cart screen).
+  Widget _stockLabel() {
+    final stock = _a.maxQuantity;
+    if (stock <= 0) return const SizedBox.shrink(); // stock not known
+
+    final low = stock <= 5;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        low ? 'Only $stock left in stock' : 'In stock: $stock',
+        style: AppTextStyle.caption.copyWith(
+          color: low ? AppColors.error : AppColors.textTertiary,
+          fontWeight: low ? FontWeight.w700 : FontWeight.w500,
+        ),
       ),
     );
   }
@@ -509,7 +528,12 @@ class _ConfirmOrderScreenState extends State<ConfirmOrderScreen> {
             padding: EdgeInsets.symmetric(horizontal: _w(10)),
             child: Text('$_qty', style: AppTextStyle.labelMedium),
           ),
-          btn(Icons.add_rounded, _qty < _maxQty ? () => _changeQty(1) : null),
+          // Faded at the stock limit but still tappable, so _changeQty
+          // can show the "Only X available" message (like the cart).
+          Opacity(
+            opacity: _qty < _maxQty ? 1 : 0.35,
+            child: btn(Icons.add_rounded, () => _changeQty(1)),
+          ),
         ],
       ),
     );
