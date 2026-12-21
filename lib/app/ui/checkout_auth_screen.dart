@@ -46,8 +46,6 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
     _loadInitialReferralCode();
   }
 
-  /// Autofill the code from the install referrer (Android) or the
-  /// landing-page clipboard (iOS).
   Future<void> _loadInitialReferralCode() async {
     final code = await ReferralService.loadForRegistration();
     if (!mounted) return;
@@ -558,8 +556,6 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
     ),
   );
 
-  /// White bottom sheet-like card. Always uses its natural height; the white
-  /// filler sliver in build() covers any leftover space below it.
   Widget _formCard(BuildContext context, bool isLoading, double gap) {
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -678,11 +674,6 @@ class _CheckoutAuthScreenState extends State<CheckoutAuthScreen> {
                       child: Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 480),
-                          // The card always takes its natural height (so it can
-                          // never overflow, even when validation errors appear
-                          // or the keyboard is open). An empty white filler
-                          // sliver below it covers any leftover screen height
-                          // on tall phones, so no blue shows at the bottom.
                           child: CustomScrollView(
                             keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
