@@ -326,4 +326,7 @@ class ApiClient {
   /// POST /profile/update
   Future<Response> updateProfile(Map<String, dynamic> body) =>
       dio.put(ApiConstants.profileUpdate, data: body);
+  /// DELETE /account/delete   body: {"reason": "..."}
+  Future<Response> deleteAccount(Map<String, dynamic> body) =>
+      dio.delete(ApiConstants.accountDelete, data: body);
 }

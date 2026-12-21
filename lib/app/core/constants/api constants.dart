@@ -109,6 +109,9 @@ class ApiConstants {
   // Profile
 // POST /profile/update   body: {"name": "..."}
   static const String profileUpdate = '/profile/update';
+  // Account
+  // DELETE /account/delete   body: {"reason": "..."}
+  static const String accountDelete = '/account/delete';
 
 
 
