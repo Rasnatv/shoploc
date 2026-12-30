@@ -8,7 +8,6 @@ export 'cancellation_policy_screen.dart';
 export 'enquiry_screen.dart';
 export 'faq_screen.dart';
 export 'privacy_policy_screen.dart';
-
 export 'refund_policy_screen.dart';
 
 class AboutUsScreen extends StatelessWidget {

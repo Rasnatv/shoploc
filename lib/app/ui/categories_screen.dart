@@ -1,3 +1,4 @@
+
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -412,7 +413,13 @@ class _CategoriesViewState extends State<_CategoriesView> {
           (c) => c.id == state.selectedCategoryId,
       orElse: () => categories.first,
     );
-    final subs = selected.children;
+    // While searching, show only the matching subcategories. If only the
+    // category name matched, keep showing all of its subcategories.
+    final q = _query.toLowerCase();
+    final matches = selected.children
+        .where((s) => s.name.toLowerCase().contains(q))
+        .toList();
+    final subs = matches.isNotEmpty ? matches : selected.children;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -318,9 +318,6 @@ class _TermsViewState extends State<_TermsView> {
     );
   }
 
-  /// Turns parsed blocks into widgets.
-  ///  - highlight-box                              -> blue info box
-  ///  - labelled bullets in the contact section    -> tappable contact rows
   List<Widget> _blocks(PolicySectionModel section, {required bool isContact}) {
     final out = <Widget>[];
 
@@ -416,7 +413,6 @@ class _TermsViewState extends State<_TermsView> {
     );
   }
 
-  // ---------------- contact rows ----------------
   Widget _contactRow(PolicyBlock b) {
     final label = b.label.toLowerCase();
     final isEmail = label.contains('email');

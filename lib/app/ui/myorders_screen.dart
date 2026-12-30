@@ -79,9 +79,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  // ------------------------------------------------------------------
-  // helpers
-  // ------------------------------------------------------------------
 
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
