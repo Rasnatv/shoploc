@@ -103,6 +103,8 @@ class ProductDetailsModel {
   final String category;
   final List<ProductImageModel> images;
   final List<ProductVariantModel> variants;
+  final bool isAvailable; // "is_available"
+  final bool inCart; // "in_cart": whole product, not one colour / size
 
   const ProductDetailsModel({
     required this.id,
@@ -119,6 +121,8 @@ class ProductDetailsModel {
     required this.category,
     required this.images,
     required this.variants,
+    this.isAvailable = true,
+    this.inCart = false,
   });
 
   bool get hasDiscount => originalPrice > price && price > 0;
@@ -253,6 +257,8 @@ class ProductDetailsModel {
           .where((i) => i.image.isNotEmpty)
           .toList(),
       variants: list(json['variants'], ProductVariantModel.fromJson),
+      isAvailable: json['is_available'] == null || _toBool(json['is_available']),
+      inCart: _toBool(json['in_cart']),
     );
   }
 }

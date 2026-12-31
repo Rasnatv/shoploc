@@ -85,6 +85,15 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _syncCart();
+  }
+
+  /// The cart can change outside the app (website, another phone), so load it
+  /// again to show the correct "Add to Cart" / "Go to Cart" button.
+  void _syncCart() {
+    if (ObjectFactory().prefs.isLoggedIn() ?? false) {
+      context.read<CartBloc>().add(const RefreshCartEvent());
+    }
   }
 
   @override
@@ -98,6 +107,7 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
   /// price / stock never stays stale after the user switches apps or tabs.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncCart();
     if (state == AppLifecycleState.resumed && _lastProduct != null) {
       context.read<ProductDetailsBloc>().add(
           LoadProductDetailsEvent(productId: widget.productId));
@@ -108,6 +118,7 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
   /// Reloads the product from the API. Used by pull-to-refresh and the
   /// refresh button (wide / web / desktop).
   Future<void> _refresh() async {
+    _syncCart();
     final bloc = context.read<ProductDetailsBloc>();
     bloc.add(LoadProductDetailsEvent(productId: widget.productId));
 
@@ -184,9 +195,11 @@ class _ViewState extends State<_View> with WidgetsBindingObserver {
   // ---------- cart helpers ----------
   bool _isAdding(CartState cs) => cs is CartLoadedState && cs.isAdding;
 
-  /// True when the currently selected colour + size of [p] is already a
-  /// line in the cart.
+  /// True shows "Go to Cart", false shows "Add to Cart".
+  /// "in_cart" is for the whole product, so it is used only when there is a
+  /// single colour / size. The cart list covers items added just now.
   bool _inCart(CartState cs, ProductDetailsModel p) {
+    if (p.variants.length == 1 && p.inCart) return true;
     if (cs is! CartLoadedState) return false;
     final v = _variant(p);
     if (v == null) return false;
