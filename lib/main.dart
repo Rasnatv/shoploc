@@ -43,7 +43,6 @@ Future<void> main() async {
   await NotificationService.instance.init();
   await DeviceHelper.init();
 
-  // Start watching the internet connection
   await ConnectivityService.instance.init();            // NEW (3)
 
   // ---------------- push notifications ----------------

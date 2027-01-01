@@ -79,8 +79,7 @@ class DValidator {
     return null;
   }
 
-  /// City / State: like a name, but also allows & and ( )
-  /// e.g. "Jammu & Kashmir"
+
   static String? validatePlace(String? fieldName, String? value) {
     final v = value?.trim() ?? '';
     if (v.isEmpty) return '$fieldName is required';
